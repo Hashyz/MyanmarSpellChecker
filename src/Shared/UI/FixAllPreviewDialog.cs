@@ -1647,7 +1647,12 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             }
             else if (e.ColumnIndex == 2)
             {
-                if (!entry.IsHighCertaintyDefault || entry.Issue.IsReviewNeeded)
+                if (entry.Issue.IsHiddenZeroWidth)
+                {
+                    e.CellStyle.ForeColor = Color.FromArgb(109, 40, 217);
+                    e.CellStyle.SelectionForeColor = Color.FromArgb(91, 33, 182);
+                }
+                else if (!entry.IsHighCertaintyDefault || entry.Issue.IsReviewNeeded)
                 {
                     e.CellStyle.ForeColor = Color.FromArgb(146, 98, 0);
                     e.CellStyle.SelectionForeColor = Color.FromArgb(124, 82, 0);
@@ -1671,7 +1676,14 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             }
             else if (e.ColumnIndex == 4)
             {
-                if (entry.IsHighCertaintyDefault && !entry.Issue.IsReviewNeeded)
+                if (entry.Issue.IsHiddenZeroWidth)
+                {
+                    e.CellStyle.BackColor = Color.FromArgb(245, 240, 255);
+                    e.CellStyle.ForeColor = Color.FromArgb(109, 40, 217);
+                    e.CellStyle.SelectionBackColor = Color.FromArgb(233, 213, 255);
+                    e.CellStyle.SelectionForeColor = Color.FromArgb(88, 28, 135);
+                }
+                else if (entry.IsHighCertaintyDefault && !entry.Issue.IsReviewNeeded)
                 {
                     e.CellStyle.BackColor = Color.FromArgb(228, 247, 235);
                     e.CellStyle.ForeColor = Color.FromArgb(16, 104, 52);

@@ -4685,6 +4685,7 @@ namespace MyanmarSpellChecker.Core.Tests
                     $"Expected warm search + 12-card enrichment average < 35.0 ms, got {avgWarmMs:F2} ms (total {totalSw.Elapsed.TotalMilliseconds:F2} ms)");
 
                 // 4. Sub-millisecond LRU cache hit & instant invalidation on MutationVersion advance
+                _ = cache.TryGet(mutVer, isEnglishUi: true, categoryId: 0, trimmedQuery: "သတ်ပုံ", out _);
                 var hitSw = System.Diagnostics.Stopwatch.StartNew();
                 bool hit = cache.TryGet(mutVer, isEnglishUi: true, categoryId: 0, trimmedQuery: "abandon", out var hitView);
                 hitSw.Stop();

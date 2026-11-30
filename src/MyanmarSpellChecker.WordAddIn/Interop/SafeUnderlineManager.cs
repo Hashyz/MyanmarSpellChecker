@@ -102,10 +102,15 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
     {
         public const int MaxLiveWavyUnderlinesPerDocument = 450;
         public const Word.WdColor WdColorYellowReviewNeeded = (Word.WdColor)0x0000B4F0; // Crisp Golden Yellow (#F0B400 in BGR)
+        public const Word.WdColor WdColorPurpleZeroWidth = (Word.WdColor)0x00ED3A7C;    // Royal Violet/Purple (#7C3AED in BGR)
 
         public static Word.WdColor GetUnderlineColorForIssue(ProofingIssue issue)
         {
-            if (issue == null || issue.IsReviewNeeded)
+            if (issue == null)
+                return WdColorYellowReviewNeeded;
+            if (issue.IsHiddenZeroWidth)
+                return WdColorPurpleZeroWidth;
+            if (issue.IsReviewNeeded)
                 return WdColorYellowReviewNeeded;
             if (issue.IsGrammarOrStyle)
                 return Word.WdColor.wdColorBlue;

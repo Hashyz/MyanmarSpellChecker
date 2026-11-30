@@ -297,6 +297,9 @@ namespace MyanmarSpellChecker.WordAddIn
                         : DateTime.MinValue;
 
                     var engine = new MyanmarProofingEngine(trie, initialMode);
+                    var savedOpts = ProofingUserOptions.Load();
+                    engine.IgnorePersonalNames = savedOpts.IgnorePersonalNames;
+                    engine.ShowAllHiddenZwsp = savedOpts.ShowAllHiddenZwsp;
                     engine.LoadCustomDictionaryFile(ministryCustomDictPath);
                     engine.LoadCustomDictionaryFile(userDictSnapshot);
 
@@ -2308,6 +2311,28 @@ namespace MyanmarSpellChecker.WordAddIn
                         getPressed='GetLiveScanPressed'
                         onAction='OnRibbonToggleLiveScan'
                         getScreentip='GetRibbonScreentip' />
+          <menu id='MnuProofingOptions'
+                getLabel='GetRibbonLabel'
+                size='normal'
+                imageMso='ControlProperties'
+                getScreentip='GetRibbonScreentip'>
+            <checkBox id='ChkIgnorePersonalNames'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetIgnorePersonalNamesPressed'
+                      onAction='OnRibbonToggleIgnorePersonalNames'
+                      getScreentip='GetRibbonScreentip' />
+            <checkBox id='ChkShowAllZwsp'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetShowAllZwspPressed'
+                      onAction='OnRibbonToggleShowAllZwsp'
+                      getScreentip='GetRibbonScreentip' />
+            <menuSeparator id='SepCleanAllZwsp' />
+            <button id='BtnRibbonCleanAllZwsp'
+                    getLabel='GetRibbonLabel'
+                    imageMso='ClearFormatting'
+                    onAction='OnRibbonCleanAllZwsp'
+                    getScreentip='GetRibbonScreentip' />
+          </menu>
         </group>
         <group id='GrpDictionaryAndTools' getLabel='GetRibbonLabel'>
           <button id='BtnSearchDictionary'
@@ -2472,6 +2497,10 @@ namespace MyanmarSpellChecker.WordAddIn
                 "ChkStyleOfficial" => UiLocalizer.Pick("Official / Literary", "ရုံးသုံး / စာပေဟန် (Official)"),
                 "BtnToggleFormalStyle" => UiLocalizer.Pick("Formal / Official Style", "စာပေ / ရုံးသုံး အရေးစကားစနစ်"),
                 "BtnToggleLiveScan" => UiLocalizer.Pick("Live Auto-Check", "အလိုအလျောက် စစ်ဆေးမှု (Live)"),
+                "MnuProofingOptions" => UiLocalizer.Pick("Options & ZWSP", "ရွေးချယ်ချက် နှင့် ZWSP"),
+                "ChkIgnorePersonalNames" => UiLocalizer.Pick("Ignore Personal Names (ဦး/ဒေါ်/ဒေါက်တာ...)", "လူပုဂ္ဂိုလ်အမည်များ ကျော်စစ်မည် (ဦး/ဒေါ်/ဒေါက်တာ...)"),
+                "ChkShowAllZwsp" => UiLocalizer.Pick("Show All Hidden ZWSP (Purple)", "မမြင်ရသော ZWSP အားလုံး ခရမ်းမျဉ်းပြမည်"),
+                "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick("✦ Clean All Hidden ZWSP (1-Click)", "✦ မမြင်ရသော ZWSP အားလုံး ဖယ်ရှားမည်"),
                 "GrpDictionaryAndTools" => UiLocalizer.Pick("Dictionary & Workspace", "အဘိဓာန်နှင့် စစ်ဆေးရေးပြကွက် (Offline)"),
                 "BtnSearchDictionary" => UiLocalizer.Pick("Myanmar Dictionary", "သတ်ပုံကျမ်းနှင့် အဘိဓာန် ရှာရန်"),
                 "BtnToggleTaskPane" => UiLocalizer.Pick("Show/Hide Pane", "စစ်ဆေးရေးပြကွက် ပြ/ဖျောက်"),
@@ -2538,6 +2567,18 @@ namespace MyanmarSpellChecker.WordAddIn
                 "BtnToggleLiveScan" => UiLocalizer.Pick(
                     "Enable or pause real-time proofing while typing",
                     "စာရိုက်နေစဉ် အလိုအလျောက် စစ်ဆေးမှုကို ဖွင့်/ပိတ်ရန်"),
+                "MnuProofingOptions" => UiLocalizer.Pick(
+                    "Configure personal-name skipping, Purple ZWSP visibility, and 1-click hidden ZWSP cleanup",
+                    "လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် ZWSP သန့်စင်မှု ရွေးချယ်ရန်"),
+                "ChkIgnorePersonalNames" => UiLocalizer.Pick(
+                    "Default ON: skips spelling/context warnings on titled personal names (ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း/စော/နော်...) while still catching broken Unicode lookalikes",
+                    "ဖွင့်ထားပါက ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း စသည့် လူပုဂ္ဂိုလ်အမည်များကို ကျော်ပေးပြီး ပိတ်ထားပါက လူအမည်များကိုပါ စစ်ဆေးပေးပါမည်"),
+                "ChkShowAllZwsp" => UiLocalizer.Pick(
+                    "Highlight every hidden Zero-Width Space (U+200B) in Purple (clean word-wrap ZWSPs stay unchecked in Fix All)",
+                    "စာကြောင်းဆင်း ZWSP အပါအဝင် မမြင်ရသော ZWSP အားလုံးကို ခရမ်းရောင်မျဉ်းဖြင့် ဖော်ပြရန်"),
+                "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick(
+                    "Strip 100% of hidden Zero-Width Spaces across the document in one click (Single Ctrl+Z undo)",
+                    "စာတမ်းတစ်ခုလုံးရှိ မမြင်ရသော ZWSP အားလုံးကို တစ်ချက်နှိပ် ဖယ်ရှားသန့်စင်ရန် (Ctrl+Z ပြန်ဆုတ်နိုင်သည်)"),
                 "BtnSearchDictionary" => UiLocalizer.Pick(
                     "Search official Myanmar orthography, definitions, proverbs, and encyclopedia offline",
                     "သတ်ပုံကျမ်း၊ မြန်မာအဘိဓာန် နှင့် စကားပုံများကို အမြန်ရှာဖွေရန်"),
@@ -2643,6 +2684,49 @@ namespace MyanmarSpellChecker.WordAddIn
         public bool GetLiveScanPressed(Office.IRibbonControl control)
         {
             return _documentScanner?.IsLiveAutoScanEnabled ?? _pendingLiveAutoScan;
+        }
+
+        public bool GetIgnorePersonalNamesPressed(Office.IRibbonControl control)
+        {
+            return _proofingEngine?.IgnorePersonalNames ?? ProofingUserOptions.Load().IgnorePersonalNames;
+        }
+
+        public void OnRibbonToggleIgnorePersonalNames(Office.IRibbonControl control, bool pressed)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonToggleIgnorePersonalNames", () =>
+            {
+                var opts = ProofingUserOptions.Load();
+                opts.IgnorePersonalNames = pressed;
+                opts.Save();
+                if (_proofingEngine != null)
+                    _proofingEngine.IgnorePersonalNames = pressed;
+                _ribbonUi?.InvalidateControl("ChkIgnorePersonalNames");
+                ApplyStyleModeAndRescan(_proofingEngine?.StyleMode ?? _pendingStyleMode);
+            });
+        }
+
+        public bool GetShowAllZwspPressed(Office.IRibbonControl control)
+        {
+            return _proofingEngine?.ShowAllHiddenZwsp ?? ProofingUserOptions.Load().ShowAllHiddenZwsp;
+        }
+
+        public void OnRibbonToggleShowAllZwsp(Office.IRibbonControl control, bool pressed)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonToggleShowAllZwsp", () =>
+            {
+                var opts = ProofingUserOptions.Load();
+                opts.ShowAllHiddenZwsp = pressed;
+                opts.Save();
+                if (_proofingEngine != null)
+                    _proofingEngine.ShowAllHiddenZwsp = pressed;
+                _ribbonUi?.InvalidateControl("ChkShowAllZwsp");
+                ApplyStyleModeAndRescan(_proofingEngine?.StyleMode ?? _pendingStyleMode);
+            });
+        }
+
+        public void OnRibbonCleanAllZwsp(Office.IRibbonControl control)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonCleanAllZwsp", () => ExecuteToolkitStripAllZwsp(selectionOnly: false));
         }
 
         public void OnRibbonToggleLiveScan(Office.IRibbonControl control, bool pressed)

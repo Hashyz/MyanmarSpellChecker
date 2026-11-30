@@ -298,6 +298,8 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
 
         private static Color ResolveSquiggleColor(ProofingIssue iss)
         {
+            if (iss.IsHiddenZeroWidth)
+                return Color.FromArgb(236, 124, 58, 237); // Purple (#7C3AED)
             if (iss.IsContextualWarning || iss.IsReviewNeeded)
                 return Color.FromArgb(228, 214, 132, 0); // Amber
             if (iss.IsGrammarOrStyle)

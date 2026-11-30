@@ -78,6 +78,8 @@ namespace MyanmarSpellChecker.Core.Nlp
         private readonly ConcurrentDictionary<(string SylKey, ushort Flags), (DictionaryEntry? Best, double Dist)> _fuzzyWindowCache =
             new ConcurrentDictionary<(string SylKey, ushort Flags), (DictionaryEntry? Best, double Dist)>();
         private int _styleModeValue;
+        private int _ignorePersonalNamesValue = 1;
+        private int _showAllHiddenZwspValue = 0;
         private long _engineStateVersion;
 
         [ThreadStatic]
@@ -149,23 +151,30 @@ namespace MyanmarSpellChecker.Core.Nlp
 
         // Burmese honorifics & monastic/historical/military/ethnic/diplomatic titles preceding personal names
         private static readonly HashSet<string> HonorificPrefixes = CreateNormalizedSet(
-            "ဦး", "ဒေါ်", "ကို", "မောင်", "ဒေါက်တာ", "ပါမောက္ခ", "ဆရာ", "ဆရာမ", "ဆရာကြီး", "ဆရာမကြီး",
+            "ဦး", "ဒေါ်", "ကို", "မောင်", "မ",
+            "ဒေါက်တာ", "ပါမောက္ခ", "ပါမောက္ခချုပ်", "ဒုတိယပါမောက္ခချုပ်", "တွဲဖက်ပါမောက္ခ",
+            "ဆရာ", "ဆရာမ", "ဆရာကြီး", "ဆရာမကြီး",
             "ဗိုလ်", "ဗိုလ်ကြီး", "ဗိုလ်မှူး", "ဒုတိယဗိုလ်မှူးကြီး", "ဗိုလ်မှူးကြီး", "ဗိုလ်မှူးချုပ်",
             "ဗိုလ်ချုပ်", "ဒုတိယဗိုလ်ချုပ်ကြီး", "ဗိုလ်ချုပ်ကြီး", "ဒုတိယဗိုလ်ချုပ်မှူးကြီး", "ဗိုလ်ချုပ်မှူးကြီး",
-            "အသျှင်", "သျှင်", "အရှင်", "ဘဒ္ဒန္တ", "သခင်", "သူရ", "သီဟသူရ", "စည်သူ", "သီရိပျံချီ", "ဝဏ္ဏကျော်ထင်", "ဇေယျာကျော်ထင်",
-            "စိုင်း", "နန်း", "ခွန်", "စဝ်", "ဆလိုင်း", "ဒူဝါ",
+            "ဆရာတော်", "အသျှင်", "သျှင်", "အရှင်", "ဘဒ္ဒန္တ", "ဦးဇင်း", "ဦးပဉ္စင်း", "ကိုရင်", "သာမဏေ",
+            "သီလရှင်", "ဆရာလေး", "မယ်သီလ", "အဂ္ဂမဟာပဏ္ဍိတ",
+            "သခင်", "သူရ", "သီဟသူရ", "စည်သူ", "သီရိပျံချီ", "ဝဏ္ဏကျော်ထင်", "ဇေယျာကျော်ထင်", "သတိုးသီရိ",
+            "စိုင်း", "နန်း", "ခွန်", "ခွန်း", "စဝ်", "မိုင်း", "ဆလိုင်း", "ဒူဝါ",
+            "စော", "နော်", "မန်း", "ဖဒို", "နိုင်", "မိ", "မိုင်", "လွေး",
             "မစ္စတာ", "မစ္စက်", "မစ္စစ်", "မစ္စ", "မဒမ်", "ဒါတို", "ဒါတွတ်", "ဆမ်ဒက်ချ်",
             "ကာဒီနယ်", "ရှရီမတီ", "ရှရီ", "ဘုရင်မင်းမြတ်", "အရှင်မင်းမြတ်", "ဆူလ်တန်", "အိမ်ရှေ့မင်းသား"
         );
 
-        // Canonical Burmese personal-name syllables used to protect unprefixed 3-syllable author/byline personal names (e.g. 'ကျော်လွင်ဦး(မိုးဇလ)', 'သင်းသင်းနွယ်')
+        // Canonical Burmese & ethnic personal-name syllables used to protect unprefixed 3-syllable author/byline personal names & spaced name chunks
         private static readonly HashSet<string> CommonBurmesePersonalNameSyllables = CreateNormalizedSet(
             "ဦး", "အောင်", "ကျော်", "ဇော်", "မော်", "ထွန်း", "ဝင်း", "မင်း", "လင်း", "သင်း", "နှင်း",
             "ခင်", "တင်", "လွင်", "သွင်", "မြင့်", "တင့်", "ဆင့်", "သန့်", "ခန့်", "ညွန့်",
             "စိုး", "မိုး", "ဖြိုး", "မျိုး", "သန်း", "စန်း", "နန်း", "ချမ်း", "အေး", "ဌေး", "ထွေး",
             "ရွှေ", "ငွေ", "နေ", "မေ", "ကေ", "ဝေ", "စံ", "ဟန်", "ဉာဏ်", "သက်", "ထက်", "မြတ်", "လတ်",
             "ဇင်", "ယဉ်", "သီ", "နီ", "ကြည်", "ရည်", "စည်", "ဖြူ", "သူ", "ဇာ", "သာ", "မာ", "ရာ", "ဝါ",
-            "နွယ်", "ကြွယ်", "ထွဋ်"
+            "နွယ်", "ကြွယ်", "ထွဋ်", "ချို", "သဲ", "မြ", "လှ", "ဘ", "စိန်", "သိန်း", "ရှိန်", "ဟိန်း", "ငြိမ်း",
+            "သိမ့်", "စိမ့်", "လဲ့", "နွဲ့", "မြေ့", "ဖူး", "ဆု", "ယု", "နု", "စု", "ထူး", "ဖုန်း", "ဘုန်း",
+            "တိုး", "ပိုး", "ဇေ", "ယျာ", "အာ", "ကာ", "တာ", "ချစ်", "ခမ်း", "လိတ်", "ဟံ", "ဖော", "အယ်", "ထား"
         );
 
         private static readonly HashSet<string> HonorificFirstSyllables = BuildFirstSyllableSet(HonorificPrefixes);
@@ -435,6 +444,43 @@ namespace MyanmarSpellChecker.Core.Nlp
         {
             get => (ProofingStyleMode)Volatile.Read(ref _styleModeValue);
             set => Volatile.Write(ref _styleModeValue, (int)value);
+        }
+
+        /// <summary>
+        /// When <c>true</c> (default), ignores spelling/context/style false alarms on personal names introduced by
+        /// Burmese, ethnic, monastic, academic, or military honorifics while still catching Unicode lookalike/encoding bugs.
+        /// Users can set this <c>false</c> to inspect personal name spellings explicitly.
+        /// </summary>
+        public bool IgnorePersonalNames
+        {
+            get => Volatile.Read(ref _ignorePersonalNamesValue) != 0;
+            set
+            {
+                int next = value ? 1 : 0;
+                if (Interlocked.Exchange(ref _ignorePersonalNamesValue, next) != next)
+                {
+                    Interlocked.Increment(ref _engineStateVersion);
+                    _paragraphCache.Clear();
+                }
+            }
+        }
+
+        /// <summary>
+        /// When <c>true</c>, highlights ALL hidden Zero-Width Spaces (<c>U+200B</c>) in Purple (including clean word-wrap boundaries,
+        /// kept unchecked in Fix All). When <c>false</c> (default), only broken/mid-word ZWSPs are underlined in Word/PowerPoint.
+        /// </summary>
+        public bool ShowAllHiddenZwsp
+        {
+            get => Volatile.Read(ref _showAllHiddenZwspValue) != 0;
+            set
+            {
+                int next = value ? 1 : 0;
+                if (Interlocked.Exchange(ref _showAllHiddenZwspValue, next) != next)
+                {
+                    Interlocked.Increment(ref _engineStateVersion);
+                    _paragraphCache.Clear();
+                }
+            }
         }
 
         public bool IsDictionarySearchReady => _trie.IsSearchIndexReady;
@@ -1109,9 +1155,23 @@ namespace MyanmarSpellChecker.Core.Nlp
                 PrecomputeTokenTrieSpans(nlpText, tokens, ws);
                 var officialHeadwordSpans = ws.OfficialSpans;
                 var exactLexiconMultiWordSpans = ws.ExactMultiWordSpans;
-                bool[] personNameProtected = tokens.Count > 0
-                    ? ComputePersonNameProtectionMask(nlpText, tokens, ws)
-                    : Array.Empty<bool>();
+                bool[] personNameProtected;
+                if (tokens.Count == 0)
+                {
+                    personNameProtected = Array.Empty<bool>();
+                }
+                else if (IgnorePersonalNames)
+                {
+                    personNameProtected = ComputePersonNameProtectionMask(nlpText, tokens, ws);
+                }
+                else
+                {
+                    if (ws.PersonNameMask.Length < tokens.Count)
+                        ws.PersonNameMask = new bool[Math.Max(tokens.Count * 2, 128)];
+                    else
+                        Array.Clear(ws.PersonNameMask, 0, tokens.Count);
+                    personNameProtected = ws.PersonNameMask;
+                }
 
                 bool isClassicalNissayaContext = IsClassicalPitakaNissayaParagraph(nlpText);
 
@@ -1383,8 +1443,9 @@ namespace MyanmarSpellChecker.Core.Nlp
                 //   while allowing clean phrase/word-boundary ZWSPs (e.g. မှတ်ပုံတင်ထားခြင်း[ZWSP]အတွက်).
                 if (invisibleFormatCount > 0)
                 {
-                    bool brokenSylOnly = invisibleFormatCount > 2;
-                    foreach (var zwIssue in OfficialStyleGrammarEngine.FindZeroWidthWordCorruptions(workingText, _trie, brokenSylOnly))
+                    bool showAllZw = ShowAllHiddenZwsp;
+                    bool brokenSylOnly = !showAllZw && invisibleFormatCount > 2;
+                    foreach (var zwIssue in OfficialStyleGrammarEngine.FindZeroWidthWordCorruptions(workingText, _trie, brokenSylOnly, flagAllZeroWidth: showAllZw))
                     {
                         if (!IsIgnoredInSession(zwIssue.OriginalText) && !IsOverlappingAny(issues, zwIssue.StartIndex, zwIssue.Length))
                         {
@@ -1784,6 +1845,78 @@ namespace MyanmarSpellChecker.Core.Nlp
             "ဟု", "လည်း", "နဲ့", "ရဲ့", "လို့"
         );
 
+        private bool IsLikelySpacedDomesticNameContinuation(string fullText, List<SyllableToken> tokens, int nextTokIdx)
+        {
+            int tokCount = tokens.Count;
+            if (nextTokIdx >= tokCount || tokens[nextTokIdx].Kind != TokenKind.MyanmarSyllable)
+                return false;
+
+            // 1. Chained honorific after space (e.g. 'ပါမောက္ခ ဒေါက်တာ ဦးအောင်ကျော်')
+            for (int hLen = Math.Min(6, tokCount - nextTokIdx); hLen >= 1; hLen--)
+            {
+                bool allSyl = true;
+                for (int k = 0; k < hLen; k++)
+                {
+                    if (tokens[nextTokIdx + k].Kind != TokenKind.MyanmarSyllable) { allSyl = false; break; }
+                }
+                if (!allSyl) continue;
+                string nh = GetTokenSpan(fullText, tokens, nextTokIdx, hLen).NormalizedText;
+                if (HonorificPrefixes.Contains(nh) && nh != "မ" && nh != "ကို" && nh != "ဆရာ" && nh != "ဆရာမ")
+                    return true;
+            }
+
+            int chunkEnd = nextTokIdx + 1;
+            while (chunkEnd < tokCount &&
+                   tokens[chunkEnd].Kind == TokenKind.MyanmarSyllable &&
+                   tokens[chunkEnd].StartIndex == tokens[chunkEnd - 1].StartIndex + tokens[chunkEnd - 1].Length)
+            {
+                chunkEnd++;
+            }
+
+            int stemEnd = chunkEnd;
+            while (stemEnd > nextTokIdx + 1 && ForeignNameTerminatingCaseParticles.Contains(tokens[stemEnd - 1].NormalizedText))
+            {
+                stemEnd--;
+            }
+
+            int stemLen = stemEnd - nextTokIdx;
+            if (stemLen <= 0 || stemLen > 3)
+                return false;
+
+            // Reject standalone particles, verb closers, or known WrongFormRules
+            if (stemLen == 1 && (ForeignNameTerminatingCaseParticles.Contains(tokens[nextTokIdx].NormalizedText) ||
+                                 PluralVerbClosers.Contains(tokens[nextTokIdx].NormalizedText)))
+            {
+                return false;
+            }
+
+            for (int a = nextTokIdx; a < chunkEnd; a++)
+            {
+                if (UnicodeNormalizer.HasLookalikeError(tokens[a].Text, out _, out _))
+                    return false;
+                for (int b = a + 1; b <= chunkEnd; b++)
+                {
+                    if (_trie.TryGetWrongFormRule(GetTokenSpan(fullText, tokens, a, b - a).NormalizedText, out _))
+                        return false;
+                }
+            }
+
+            // Reject established multi-syllable vocabulary words or verbal clauses (e.g. 'စာဖက်သည်', 'အစည်းအဝေး')
+            if (stemLen >= 2 && HasEstablishedNonProperEntry(ConcatNormalizedTokens(tokens, nextTokIdx, stemLen)))
+                return false;
+            if (StartsWithEstablishedCompoundAndFollower(tokens, nextTokIdx, chunkEnd))
+                return false;
+
+            // Accept spaced 1..3 syllable personal-name chunks where syllables are canonical personal-name syllables
+            for (int k = nextTokIdx; k < stemEnd; k++)
+            {
+                if (!CommonBurmesePersonalNameSyllables.Contains(tokens[k].NormalizedText))
+                    return false;
+            }
+
+            return true;
+        }
+
         private bool StartsEstablishedVocabularyAfterForeignName(List<SyllableToken> tokens, int nextTokIdx)
         {
             int tokCount = tokens.Count;
@@ -1912,6 +2045,7 @@ namespace MyanmarSpellChecker.Core.Nlp
             bool awaitingNameStartAfterHonorific = false;
             bool inForeignName = false;
             int foreignNameSpacesLeft = 0;
+            int domesticNameSpacesLeft = 0;
             int i = 0;
 
             while (i < tokCount)
@@ -2002,11 +2136,25 @@ namespace MyanmarSpellChecker.Core.Nlp
                                 continue;
                             }
                         }
+                        else if (domesticNameSpacesLeft > 0)
+                        {
+                            int peekIdx = i + 1;
+                            while (peekIdx < tokCount && tokens[peekIdx].Kind == TokenKind.Whitespace)
+                                peekIdx++;
+
+                            if (IsLikelySpacedDomesticNameContinuation(fullText, tokens, peekIdx))
+                            {
+                                domesticNameSpacesLeft--;
+                                i++;
+                                continue;
+                            }
+                        }
                     }
                     grace = 0;
                     awaitingNameStartAfterHonorific = false;
                     inForeignName = false;
                     foreignNameSpacesLeft = 0;
+                    domesticNameSpacesLeft = 0;
                     i++;
                     continue;
                 }
@@ -2017,7 +2165,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                     // Never terminate before the very first syllable of a personal name (e.g. 'မစ္စတာ သော် ဆရလမ်', 'ဦးသာအောင်')
                     shouldTerminateOnParticle = false;
                 }
-                else if (inForeignName)
+                else
                 {
                     bool hasContiguousNextSyl =
                         i + 1 < tokCount &&
@@ -2030,22 +2178,23 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                     if (hasContiguousNextSyl)
                     {
-                        shouldTerminateOnParticle = false;
+                        // Inside a contiguous multi-syllable name (e.g. 'ဦးထက်ရာဇာ', 'ဒေါ်သီတာမာ', 'ကိုအာကာမင်း', 'ဦးနေဝင်း'),
+                        // mid-word syllables like 'ရာ', 'တာ', 'ကာ', 'သာ', 'မာ', 'နေ' are name syllables — only terminate on 'တို့' + case marker!
+                        shouldTerminateOnParticle =
+                            tok.NormalizedText == "တို့" &&
+                            ForeignNameTerminatingCaseParticles.Contains(tokens[i + 1].NormalizedText);
                     }
                     else if (hasContiguousPrevSyl)
                     {
-                        // Trailing syllable attached to the end of a multi-syllable foreign name (e.g. 'ကလီဘန့်အား' vs 'ဆာရာ'):
-                        // terminate only on genuine nominal case particles ('အား', 'ကို', 'က', 'မှ', 'နှင့်', '၏', 'သည်', etc.), never on non-case homographs like 'ရာ' / 'ကာ' / 'သာ'!
+                        // Trailing syllable attached to the end of a multi-syllable name (e.g. 'ဦးအောင်ကျော်အား' vs 'ဦးထက်ရာဇာ'):
+                        // terminate only on genuine nominal case particles ('အား', 'ကို', 'က', 'မှ', 'နှင့်', '၏', 'သည်', 'တို့', etc.),
+                        // never on non-case homographs like 'ရာ' / 'ကာ' / 'သာ' / 'တာ' / 'မာ'!
                         shouldTerminateOnParticle = ForeignNameTerminatingCaseParticles.Contains(tok.NormalizedText);
                     }
                     else
                     {
                         shouldTerminateOnParticle = GrammaticalParticles.Contains(tok.NormalizedText) || ColloquialParticles.Contains(tok.NormalizedText);
                     }
-                }
-                else
-                {
-                    shouldTerminateOnParticle = GrammaticalParticles.Contains(tok.NormalizedText) || ColloquialParticles.Contains(tok.NormalizedText);
                 }
 
                 if (shouldTerminateOnParticle)
@@ -2054,6 +2203,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                     awaitingNameStartAfterHonorific = false;
                     inForeignName = false;
                     foreignNameSpacesLeft = 0;
+                    domesticNameSpacesLeft = 0;
                 }
 
                 // Never start an honorific in the middle of an existing compound word (e.g. 'ကနဦး', 'ပထမဦးဆုံး', 'ဦးဆောင်ဦးရွက်'), unless preceded by a state/academic title (e.g. 'သူရဦး...', 'ဒေါက်တာဘဒ္ဒန္တ...')!
@@ -2081,6 +2231,39 @@ namespace MyanmarSpellChecker.Core.Nlp
                         var span = GetTokenSpan(fullText, tokens, i, len);
                         if (HonorificPrefixes.Contains(span.NormalizedText))
                         {
+                            // Never match an honorific prefix when a contiguous multi-syllable span starting at i is a known WrongFormRule
+                            // (e.g. 'ကထိကဝတ်' -> 'ကတိကဝတ်', 'မန်းမန်း' -> 'ထမင်း')!
+                            bool startsExplicitWrongForm = false;
+                            for (int wLen = Math.Min(6, tokens.Count - i); wLen >= len + 1; wLen--)
+                            {
+                                bool wContig = true;
+                                for (int wk = 0; wk < wLen; wk++)
+                                {
+                                    if (tokens[i + wk].Kind != TokenKind.MyanmarSyllable ||
+                                        (wk > 0 && tokens[i + wk].StartIndex != tokens[i + wk - 1].StartIndex + tokens[i + wk - 1].Length))
+                                    {
+                                        wContig = false;
+                                        break;
+                                    }
+                                }
+                                if (wContig && _trie.TryGetWrongFormRule(GetTokenSpan(fullText, tokens, i, wLen).NormalizedText, out _))
+                                {
+                                    startsExplicitWrongForm = true;
+                                    break;
+                                }
+                            }
+                            if (startsExplicitWrongForm)
+                                continue;
+
+                            // Never start an honorific if immediately followed by an attached case/plural particle (e.g. 'ဆရာတော်ကို', 'ပါမောက္ခက', 'ဦးဇင်းတို့')!
+                            if (i + len < tokens.Count &&
+                                tokens[i + len].Kind == TokenKind.MyanmarSyllable &&
+                                tokens[i + len].StartIndex == tokens[i + len - 1].StartIndex + tokens[i + len - 1].Length)
+                            {
+                                string attachedNext = tokens[i + len].NormalizedText;
+                                if (ForeignNameTerminatingCaseParticles.Contains(attachedNext) || attachedNext == "များ")
+                                    continue;
+                            }
                             // Prevent object particle 'ကို' right after a noun/title (without space, e.g. 'တာဝန်ကို', 'သမ္မတကို', 'စေတီတော်ကို')
                             // OR space-followed 'ကို ' ('လူသားများ ကို တူးရိယာ') from acting as honorific 'ကို' (honorific 'ကို' attaches directly: 'ကိုအောင်ကျော်')!
                             if (span.NormalizedText == "ကို")
@@ -2113,17 +2296,84 @@ namespace MyanmarSpellChecker.Core.Nlp
                                 }
                             }
 
-                            // Common role nouns ('ဆရာ', 'ဆရာမ', 'ဆရာကြီး', 'ဆရာမကြီး') followed by whitespace are ordinary sentence nouns
-                            // ('ဆရာ စာဖက်သည်', 'ဆရာကြီး တူးရိယာ...') unless followed by an explicit personal-name honorific ('ဆရာ ဦးအောင်ကျော်')!
+                            // Guard homographic 1-syllable female honorific 'မ' vs negative verb prefix 'မ...' ('မသွားဘူး', 'မလုပ်ရ')
+                            if (span.NormalizedText == "မ")
+                            {
+                                if (i > 0 && tokens[i - 1].Kind == TokenKind.MyanmarSyllable &&
+                                    tokens[i - 1].NormalizedText != "နှင့်" && tokens[i - 1].NormalizedText != "နဲ့")
+                                {
+                                    continue;
+                                }
+                                int nextM = i + 1;
+                                while (nextM < tokens.Count && tokens[nextM].Kind == TokenKind.Whitespace)
+                                    nextM++;
+                                if (nextM + 1 >= tokens.Count ||
+                                    tokens[nextM].Kind != TokenKind.MyanmarSyllable ||
+                                    tokens[nextM + 1].Kind != TokenKind.MyanmarSyllable ||
+                                    !CommonBurmesePersonalNameSyllables.Contains(tokens[nextM].NormalizedText) ||
+                                    !CommonBurmesePersonalNameSyllables.Contains(tokens[nextM + 1].NormalizedText))
+                                {
+                                    continue;
+                                }
+                                bool hasNegCloserNearby = false;
+                                for (int nk = nextM + 1; nk < Math.Min(tokens.Count, nextM + 6); nk++)
+                                {
+                                    if (tokens[nk].Kind != TokenKind.MyanmarSyllable) break;
+                                    if (NegativeClauseClosers.Contains(tokens[nk].NormalizedText))
+                                    {
+                                        hasNegCloserNearby = true;
+                                        break;
+                                    }
+                                }
+                                if (hasNegCloserNearby)
+                                    continue;
+                            }
+
+                            // Guard Mon honorifics 'နိုင်' / 'မိ' and Karen 'စော' / 'နော်' / 'မန်း' against verbal/particle/reduplicated homographs
+                            if (span.NormalizedText == "နိုင်" || span.NormalizedText == "မိ" ||
+                                span.NormalizedText == "စော" || span.NormalizedText == "နော်" ||
+                                span.NormalizedText == "မန်း")
+                            {
+                                if (i > 0 && tokens[i - 1].Kind == TokenKind.MyanmarSyllable &&
+                                    tokens[i - 1].NormalizedText != "နှင့်" && tokens[i - 1].NormalizedText != "နဲ့")
+                                {
+                                    continue;
+                                }
+                                int afterEth = i + len;
+                                while (afterEth < tokens.Count && tokens[afterEth].Kind == TokenKind.Whitespace)
+                                    afterEth++;
+                                if (afterEth >= tokens.Count || tokens[afterEth].Kind != TokenKind.MyanmarSyllable)
+                                    continue;
+                                string nextEthSyl = tokens[afterEth].NormalizedText;
+                                if (GrammaticalParticles.Contains(nextEthSyl) || ColloquialParticles.Contains(nextEthSyl) ||
+                                    nextEthSyl == "ငံ" || nextEthSyl == "ငံ့" || nextEthSyl == "ကွက်" ||
+                                    nextEthSyl == "သား" || nextEthSyl == "ဘ" || nextEthSyl == "ခင်" ||
+                                    nextEthSyl == "မိ" || nextEthSyl == "စော" || nextEthSyl == "လျင်" ||
+                                    nextEthSyl == "စီး" || nextEthSyl == "မန်း" || nextEthSyl == "လေး")
+                                {
+                                    continue;
+                                }
+                            }
+
+                            // Role nouns ('ဆရာ', 'ဆရာမ', 'ဆရာကြီး', 'ဆရာမကြီး', 'ဆရာတော်', 'ဦးဇင်း', 'ဦးပဉ္စင်း', 'ကိုရင်', 'သာမဏေ', 'သီလရှင်', 'ဆရာလေး', 'မယ်သီလ',
+                            // 'သမားတော်', 'အင်ဂျင်နီယာ', 'တရားသူကြီး', 'ရှေ့နေ', 'ကထိက') followed by whitespace act as ordinary nouns ('ဆရာ စာဖက်သည်', 'ဆရာတော် တရားဟောသည်')
+                            // unless followed by a chained personal/monastic honorific ('ဆရာတော် ဦးကောဝိဒ', 'ဆရာတော် ဘဒ္ဒန္တ...', 'ဆရာ ဦးအောင်ကျော်')!
                             if ((span.NormalizedText == "ဆရာ" || span.NormalizedText == "ဆရာမ" ||
-                                 span.NormalizedText == "ဆရာကြီး" || span.NormalizedText == "ဆရာမကြီး") &&
+                                 span.NormalizedText == "ဆရာကြီး" || span.NormalizedText == "ဆရာမကြီး" ||
+                                 span.NormalizedText == "ဆရာတော်" || span.NormalizedText == "ဦးဇင်း" ||
+                                 span.NormalizedText == "ဦးပဉ္စင်း" || span.NormalizedText == "ကိုရင်" ||
+                                 span.NormalizedText == "သာမဏေ" || span.NormalizedText == "သီလရှင်" ||
+                                 span.NormalizedText == "ဆရာလေး" || span.NormalizedText == "မယ်သီလ" ||
+                                 span.NormalizedText == "သမားတော်" || span.NormalizedText == "အင်ဂျင်နီယာ" ||
+                                 span.NormalizedText == "တရားသူကြီး" || span.NormalizedText == "ရှေ့နေ" ||
+                                 span.NormalizedText == "ကထိက") &&
                                 (i + len >= tokens.Count || tokens[i + len].Kind != TokenKind.MyanmarSyllable))
                             {
                                 int nextTok = i + len;
                                 while (nextTok < tokens.Count && tokens[nextTok].Kind == TokenKind.Whitespace)
                                     nextTok++;
 
-                                bool nextIsChainedHonorific = false;
+                                bool nextIsChainedOrName = false;
                                 if (nextTok < tokens.Count && tokens[nextTok].Kind == TokenKind.MyanmarSyllable)
                                 {
                                     for (int hLen = Math.Min(5, tokens.Count - nextTok); hLen >= 1; hLen--)
@@ -2135,15 +2385,16 @@ namespace MyanmarSpellChecker.Core.Nlp
                                         }
                                         if (!hAllSyl) continue;
                                         string nh = GetTokenSpan(fullText, tokens, nextTok, hLen).NormalizedText;
-                                        if (HonorificPrefixes.Contains(nh) && nh != "ဆရာ" && nh != "ဆရာမ" && nh != "ဆရာကြီး" && nh != "ဆရာမကြီး")
+                                        if (HonorificPrefixes.Contains(nh) && nh != span.NormalizedText &&
+                                            nh != "ဆရာ" && nh != "ဆရာမ" && nh != "ဆရာကြီး" && nh != "ဆရာမကြီး")
                                         {
-                                            nextIsChainedHonorific = true;
+                                            nextIsChainedOrName = true;
                                             break;
                                         }
                                     }
                                 }
 
-                                if (!nextIsChainedHonorific)
+                                if (!nextIsChainedOrName)
                                     continue;
                             }
 
@@ -2180,10 +2431,11 @@ namespace MyanmarSpellChecker.Core.Nlp
                             matchedHonorificNorm == "ကာဒီနယ်" ||
                             matchedHonorificNorm == "ရှရီမတီ" ||
                             matchedHonorificNorm == "ရှရီ";
-                        grace = isRoyalForeignTitle ? 36 : (isForeignTitle ? 18 : 5);
+                        grace = isRoyalForeignTitle ? 36 : (isForeignTitle ? 18 : 6);
                         awaitingNameStartAfterHonorific = true;
                         inForeignName = isForeignTitle;
                         foreignNameSpacesLeft = isRoyalForeignTitle ? 16 : (isForeignTitle ? 5 : 0);
+                        domesticNameSpacesLeft = isForeignTitle ? 0 : 3;
                         i += matchedHonorificLen;
                         continue;
                     }

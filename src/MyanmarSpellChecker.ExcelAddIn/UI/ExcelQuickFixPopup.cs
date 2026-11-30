@@ -82,14 +82,17 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
             bool isGrammar = issue.IsGrammarOrStyle;
             bool isContextWarning = issue.IsContextualWarning;
             bool isReviewNeeded = issue.IsReviewNeeded;
+            bool isZeroWidth = issue.IsHiddenZeroWidth;
             bool isEncoding = issue.IssueType == ProofingIssueType.ZawgyiEncodingError ||
                               issue.IssueType == ProofingIssueType.LookalikeCharacterError;
 
-            _accentColor = isReviewNeeded
-                ? Color.FromArgb(218, 162, 0)
-                : (isEncoding
-                    ? Color.FromArgb(217, 138, 18)
-                    : (isGrammar ? Color.FromArgb(26, 115, 232) : Color.FromArgb(217, 48, 37)));
+            _accentColor = isZeroWidth
+                ? Color.FromArgb(124, 58, 237)
+                : (isReviewNeeded
+                    ? Color.FromArgb(218, 162, 0)
+                    : (isEncoding
+                        ? Color.FromArgb(217, 138, 18)
+                        : (isGrammar ? Color.FromArgb(26, 115, 232) : Color.FromArgb(217, 48, 37))));
 
             int dpi = UiFontCache.GetEffectiveDpi(this);
             int minW = UiFontCache.ScaleLogicalPxForDpi(dpi, 380);

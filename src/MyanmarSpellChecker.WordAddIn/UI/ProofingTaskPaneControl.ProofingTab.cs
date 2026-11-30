@@ -478,7 +478,7 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                 }
 
                 var batchControls = new List<Control>(Math.Min(MaxMountedWordCards + 4, active.Count + 4));
-                if (hiddenZwspCount >= 3)
+                if (hiddenZwspCount >= 1)
                 {
                     batchControls.Add(BuildHiddenZwspBannerCard(cardWidth, hiddenZwspCount));
                 }
@@ -654,15 +654,15 @@ namespace MyanmarSpellChecker.WordAddIn.UI
         private Control BuildHiddenZwspBannerCard(int cardWidth, int hiddenZwspCount)
         {
             int innerWrap = Math.Max(180, cardWidth - 32);
-            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(180, 114, 8), isSelectableItem: null);
+            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(124, 58, 237), isSelectableItem: null);
             var lblInfo = new Label
             {
                 Text = UiLocalizer.Pick(
-                    $"✨ {hiddenZwspCount:N0} Hidden Zero-Width Space (ZWSP) characters detected (often from Web / Facebook / Telegram paste) — can break Ctrl+F word search.",
-                    $"✨ မမြင်ရသော Zero-Width Space (ZWSP) အလုံး ({hiddenZwspCount:N0}) တွေ့ရှိရပါသည် (Web / Facebook / Telegram မှ ကူးယူရာ၌ ပါလာတတ်ပြီး Ctrl+F ရှာဖွေမှုကို အနှောင့်အယှက်ပေးနိုင်သည်)။"),
+                    $"✨ {hiddenZwspCount:N0} Hidden Zero-Width Space (ZWSP) character(s) detected (Purple underline) — can break Ctrl+F word search.",
+                    $"✨ မမြင်ရသော Zero-Width Space (ZWSP) အလုံး ({hiddenZwspCount:N0}) တွေ့ရှိရပါသည် (ခရမ်းရောင်မျဉ်း) — Ctrl+F ရှာဖွေမှုကို အနှောင့်အယှက်ပေးနိုင်သည်။"),
                 Font = _fontSmallBold,
-                ForeColor = Color.FromArgb(113, 63, 18),
-                BackColor = Color.FromArgb(254, 249, 195),
+                ForeColor = Color.FromArgb(91, 33, 182),
+                BackColor = Color.FromArgb(245, 240, 255),
                 AutoSize = true,
                 MaximumSize = new Size(innerWrap, 0),
                 Tag = WrapTag,
@@ -675,9 +675,9 @@ namespace MyanmarSpellChecker.WordAddIn.UI
 
             var btnStripAll = CreatePillButton(
                 UiLocalizer.Pick(
-                    $"✨ Strip All {hiddenZwspCount:N0} Hidden ZWSP Now (1-Click Clean)",
+                    $"✨ Clean All {hiddenZwspCount:N0} Hidden ZWSP Now (1-Click)",
                     $"✨ မမြင်ရသော ZWSP ({hiddenZwspCount:N0}) လုံးလုံး ချက်ချင်းဖယ်ရှားမည်"),
-                Color.FromArgb(18, 118, 62),
+                Color.FromArgb(124, 58, 237),
                 Color.White,
                 Color.FromArgb(14, 98, 50),
                 _fontSmallBold);
@@ -919,19 +919,24 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             bool isGrammar = issue.IsGrammarOrStyle;
             bool isContextWarning = issue.IsContextualWarning;
             bool isReviewNeeded = issue.IsReviewNeeded;
+            bool isZeroWidth = issue.IsHiddenZeroWidth;
             bool isEncoding = issue.IssueType == ProofingIssueType.ZawgyiEncodingError ||
                               issue.IssueType == ProofingIssueType.LookalikeCharacterError;
             int innerWrap = Math.Max(180, cardWidth - 32);
 
-            Color accentColor = isReviewNeeded
-                ? Color.FromArgb(218, 162, 0)
-                : (isEncoding
-                    ? Color.FromArgb(217, 138, 18)
-                    : (isGrammar ? Color.FromArgb(26, 115, 232) : Color.FromArgb(217, 48, 37)));
+            Color accentColor = isZeroWidth
+                ? Color.FromArgb(124, 58, 237)
+                : (isReviewNeeded
+                    ? Color.FromArgb(218, 162, 0)
+                    : (isEncoding
+                        ? Color.FromArgb(217, 138, 18)
+                        : (isGrammar ? Color.FromArgb(26, 115, 232) : Color.FromArgb(217, 48, 37))));
 
-            Color badgeTextColor = isReviewNeeded
-                ? Color.FromArgb(138, 94, 0)
-                : accentColor;
+            Color badgeTextColor = isZeroWidth
+                ? Color.FromArgb(109, 40, 217)
+                : (isReviewNeeded
+                    ? Color.FromArgb(138, 94, 0)
+                    : accentColor);
 
             var card = CreateStyledCardContainer(cardWidth, accentColor, isSelectableItem: item);
             int row = 0;
@@ -952,7 +957,9 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                 ? item.FormatFriendlyLocation()
                 : $"{item.FormatSectionAndParagraphLabel()}, {item.FormatLineLabel()}";
 
-            string categoryText = isContextWarning
+            string categoryText = isZeroWidth
+                ? UiLocalizer.Pick($"◆ Hidden ZWSP  •  {cardLoc}", $"◆ မမြင်ရသော ZWSP  •  {cardLoc}")
+                : (isContextWarning
                 ? UiLocalizer.Pick($"⚠ Context Check  •  {cardLoc}", $"⚠ အနက်သံသယ  •  {cardLoc}")
                 : (isReviewNeeded
                     ? UiLocalizer.Pick($"⚠ Review Needed  •  {cardLoc}", $"⚠ စိစစ်ရန်  •  {cardLoc}")
@@ -960,7 +967,7 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                         ? UiLocalizer.Pick($"● Unicode Standard  •  {cardLoc}", $"● ယူနီကုဒ် စံနှုန်း  •  {cardLoc}")
                         : (isGrammar
                             ? UiLocalizer.Pick($"● Grammar & Style  •  {cardLoc}", $"● သဒ္ဒါ / အရေးအသား  •  {cardLoc}")
-                            : UiLocalizer.Pick($"● Spelling  •  {cardLoc}", $"● စာလုံးပေါင်းသတ်ပုံ  •  {cardLoc}"))));
+                             : UiLocalizer.Pick($"● Spelling  •  {cardLoc}", $"● စာလုံးပေါင်းသတ်ပုံ  •  {cardLoc}")))));
 
             var lblBadge = new Label
             {
@@ -1001,11 +1008,13 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                 ? $"\"{visOrig}\"   ➔   \"{topCand.Replacement}\""
                 : UiLocalizer.Pick($"Original: \"{visOrig}\"", $"မူရင်းစာသား: \"{visOrig}\"");
 
-            Color diffBg = isReviewNeeded
-                ? Color.FromArgb(254, 249, 195)
-                : (isEncoding
-                    ? Color.FromArgb(255, 248, 228)
-                    : (isGrammar ? Color.FromArgb(240, 246, 255) : Color.FromArgb(254, 243, 242)));
+            Color diffBg = isZeroWidth
+                ? Color.FromArgb(245, 240, 255)
+                : (isReviewNeeded
+                    ? Color.FromArgb(254, 249, 195)
+                    : (isEncoding
+                        ? Color.FromArgb(255, 248, 228)
+                        : (isGrammar ? Color.FromArgb(240, 246, 255) : Color.FromArgb(254, 243, 242))));
 
             var lblOriginal = new Label
             {

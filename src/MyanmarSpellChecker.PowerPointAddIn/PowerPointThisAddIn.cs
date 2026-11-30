@@ -306,6 +306,9 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                         : DateTime.MinValue;
 
                     var engine = new MyanmarProofingEngine(trie, initialMode);
+                    var savedOpts = ProofingUserOptions.Load();
+                    engine.IgnorePersonalNames = savedOpts.IgnorePersonalNames;
+                    engine.ShowAllHiddenZwsp = savedOpts.ShowAllHiddenZwsp;
                     engine.LoadCustomDictionaryFile(ministryCustomDictPath);
                     engine.LoadCustomDictionaryFile(userDictSnapshot);
 
@@ -2313,6 +2316,28 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                   imageMso='ClearFormatting'
                   onAction='OnRibbonClearUnderlines'
                   getScreentip='GetRibbonScreentip' />
+          <menu id='MnuProofingOptions'
+                getLabel='GetRibbonLabel'
+                size='normal'
+                imageMso='ControlProperties'
+                getScreentip='GetRibbonScreentip'>
+            <checkBox id='ChkIgnorePersonalNames'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetIgnorePersonalNamesPressed'
+                      onAction='OnRibbonToggleIgnorePersonalNames'
+                      getScreentip='GetRibbonScreentip' />
+            <checkBox id='ChkShowAllZwsp'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetShowAllZwspPressed'
+                      onAction='OnRibbonToggleShowAllZwsp'
+                      getScreentip='GetRibbonScreentip' />
+            <menuSeparator id='SepCleanAllZwsp' />
+            <button id='BtnRibbonCleanAllZwsp'
+                    getLabel='GetRibbonLabel'
+                    imageMso='ClearFormatting'
+                    onAction='OnRibbonCleanAllZwsp'
+                    getScreentip='GetRibbonScreentip' />
+          </menu>
         </group>
         <group id='GrpPptDictionary' getLabel='GetRibbonLabel'>
           <button id='BtnSearchDictionary'
@@ -2483,6 +2508,10 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 "BtnToggleLiveScan" => UiLocalizer.Pick("Live Slide Scan", "အလိုအလျောက် စစ်ဆေးမှု (Live)"),
                 "BtnToggleVisualUnderlines" => UiLocalizer.Pick("Show Underlines", "အနီမျဉ်း ပြသမှု (Underlines)"),
                 "BtnClearPptUnderlines" => UiLocalizer.Pick("Clear Marks", "မျဉ်းရှင်းမည်"),
+                "MnuProofingOptions" => UiLocalizer.Pick("Options & ZWSP", "ရွေးချယ်ချက် နှင့် ZWSP"),
+                "ChkIgnorePersonalNames" => UiLocalizer.Pick("Ignore Personal Names (ဦး/ဒေါ်/ဒေါက်တာ...)", "လူပုဂ္ဂိုလ်အမည်များ ကျော်စစ်မည် (ဦး/ဒေါ်/ဒေါက်တာ...)"),
+                "ChkShowAllZwsp" => UiLocalizer.Pick("Show All Hidden ZWSP (Purple)", "မမြင်ရသော ZWSP အားလုံး ခရမ်းမျဉ်းပြမည်"),
+                "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick("✦ Clean All Hidden ZWSP (1-Click)", "✦ ဆလိုက်ရှိ ZWSP အားလုံး ဖယ်ရှားမည်"),
 
                 "GrpPptDictionary" => UiLocalizer.Pick("Dictionary & Workspace (Offline)", "အဘိဓာန်နှင့် စစ်ဆေးရေးပြကွက် (Offline)"),
                 "BtnSearchDictionary" => UiLocalizer.Pick("Dictionary & Encyclopedia", "သတ်ပုံကျမ်းနှင့် အဘိဓာန် ရှာရန်"),
@@ -2567,6 +2596,18 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 "BtnClearPptUnderlines" => UiLocalizer.Pick(
                     "Immediately hide all screen-only proofing wavy underlines in the active presentation",
                     "ဖန်သားပြင်ပေါ်ရှိ စစ်ဆေးရေး မျဉ်းလှိုင်းအားလုံးကို ချက်ချင်းဖျောက်ရန်"),
+                "MnuProofingOptions" => UiLocalizer.Pick(
+                    "Configure personal-name skipping, Purple ZWSP visibility, and 1-click hidden ZWSP cleanup",
+                    "လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် ZWSP သန့်စင်မှု ရွေးချယ်ရန်"),
+                "ChkIgnorePersonalNames" => UiLocalizer.Pick(
+                    "Default ON: skips spelling/context warnings on titled personal names (ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း/စော/နော်...) while still catching broken Unicode lookalikes",
+                    "ဖွင့်ထားပါက ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း စသည့် လူပုဂ္ဂိုလ်အမည်များကို ကျော်ပေးပြီး ပိတ်ထားပါက လူအမည်များကိုပါ စစ်ဆေးပေးပါမည်"),
+                "ChkShowAllZwsp" => UiLocalizer.Pick(
+                    "Highlight every hidden Zero-Width Space (U+200B) in Purple (clean slide line-wrap ZWSPs stay unchecked in Fix All)",
+                    "စာကြောင်းဆင်း ZWSP အပါအဝင် မမြင်ရသော ZWSP အားလုံးကို ခရမ်းရောင်မျဉ်းဖြင့် ဖော်ပြရန်"),
+                "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick(
+                    "Strip 100% of hidden Zero-Width Spaces across all slides and speaker notes in one click (Undo supported)",
+                    "ဆလိုက်နှင့် မှတ်စုအားလုံးရှိ မမြင်ရသော ZWSP အားလုံးကို တစ်ချက်နှိပ် ဖယ်ရှားရန်"),
                 "BtnSearchDictionary" => UiLocalizer.Pick(
                     "Search the 100% offline Spelling Lexicon, Myanmar Dictionary & Encyclopedia (25,000+ entries)",
                     "သတ်ပုံကျမ်း၊ မြန်မာ-မြန်မာ အဘိဓာန် နှင့် စွယ်စုံဗဟုသုတ (၂၅,၀၀၀+) ရှာဖွေရန်"),
@@ -2685,6 +2726,58 @@ namespace MyanmarSpellChecker.PowerPointAddIn
         public bool GetLiveScanPressed(Office.IRibbonControl control)
         {
             return _scannerToolkit?.IsLiveAutoScanEnabled ?? _pendingLiveAutoScan;
+        }
+
+        public bool GetIgnorePersonalNamesPressed(Office.IRibbonControl control)
+        {
+            return _proofingEngine?.IgnorePersonalNames ?? ProofingUserOptions.Load().IgnorePersonalNames;
+        }
+
+        public void OnRibbonToggleIgnorePersonalNames(Office.IRibbonControl control, bool pressed)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonToggleIgnorePersonalNames", () =>
+            {
+                var opts = ProofingUserOptions.Load();
+                opts.IgnorePersonalNames = pressed;
+                opts.Save();
+                if (_proofingEngine != null)
+                    _proofingEngine.IgnorePersonalNames = pressed;
+                _ribbonUi?.InvalidateControl("ChkIgnorePersonalNames");
+                ApplyStyleModeAndRescan(_proofingEngine?.StyleMode ?? _pendingStyleMode);
+            });
+        }
+
+        public bool GetShowAllZwspPressed(Office.IRibbonControl control)
+        {
+            return _proofingEngine?.ShowAllHiddenZwsp ?? ProofingUserOptions.Load().ShowAllHiddenZwsp;
+        }
+
+        public void OnRibbonToggleShowAllZwsp(Office.IRibbonControl control, bool pressed)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonToggleShowAllZwsp", () =>
+            {
+                var opts = ProofingUserOptions.Load();
+                opts.ShowAllHiddenZwsp = pressed;
+                opts.Save();
+                if (_proofingEngine != null)
+                    _proofingEngine.ShowAllHiddenZwsp = pressed;
+                _ribbonUi?.InvalidateControl("ChkShowAllZwsp");
+                ApplyStyleModeAndRescan(_proofingEngine?.StyleMode ?? _pendingStyleMode);
+            });
+        }
+
+        public void OnRibbonCleanAllZwsp(Office.IRibbonControl control)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonCleanAllZwsp", () =>
+            {
+                if (!EnsureEngineAttachedOnUiThread(showFeedbackIfNotReady: true) || _scannerToolkit == null) return;
+                var res = _scannerToolkit.ApplySmartSlideLineWrapZwsp(selectionOnly: false, stripAllInsteadOfInject: true);
+                foreach (var kv in _windowTaskPanes.Values)
+                {
+                    kv.Control?.UpdateQualityReport(null);
+                    kv.Control?.ShowToastBanner(res.UserMessage, res.Success);
+                }
+            });
         }
 
         public void OnRibbonToggleLiveScan(Office.IRibbonControl control, bool pressed)

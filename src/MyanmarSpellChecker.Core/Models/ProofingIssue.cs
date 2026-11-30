@@ -66,7 +66,13 @@ namespace MyanmarSpellChecker.Core.Models
         /// Ambiguous or statistical collocation / wrong-meaning warning requiring human confirmation
         /// (Amber-Gold wavy underline, excluded from blind Fix All).
         /// </summary>
-        ContextualMeaningWarning
+        ContextualMeaningWarning,
+
+        /// <summary>
+        /// Invisible Zero-Width Space / format character (<c>U+200B</c>, <c>U+200C</c>, <c>U+200D</c>, <c>U+FEFF</c>)
+        /// highlighted with a distinct Purple/Violet wavy underline (<c>#7C3AED</c>) instead of Spelling Red.
+        /// </summary>
+        HiddenZeroWidthCharacter
     }
 
     public sealed class ProofingIssue
@@ -125,6 +131,13 @@ namespace MyanmarSpellChecker.Core.Models
             IssueType == ProofingIssueType.ContextualMeaningWarning;
 
         /// <summary>
+        /// True if this issue is an invisible Zero-Width Space / format character (<c>U+200B</c>, <c>U+200C</c>, <c>U+200D</c>, <c>U+FEFF</c>)
+        /// displayed with a distinct Purple wavy underline (<c>#7C3AED</c>) instead of Red.
+        /// </summary>
+        public bool IsHiddenZeroWidth =>
+            IssueType == ProofingIssueType.HiddenZeroWidthCharacter;
+
+        /// <summary>
         /// True when this issue arises from an unrecognized OOV syllable/name or non-trivial fuzzy edit-distance guess
         /// and should default to UNCHECKED (☐) in the Fix-All Preview Checklist so names and already-checked words stay safe.
         /// </summary>
@@ -148,6 +161,7 @@ namespace MyanmarSpellChecker.Core.Models
                 }
 
                 if (IssueType == ProofingIssueType.LookalikeCharacterError ||
+                    IssueType == ProofingIssueType.HiddenZeroWidthCharacter ||
                     IssueType == ProofingIssueType.ZawgyiEncodingError ||
                     IssueType == ProofingIssueType.NumeralClassifierError ||
                     IssueType == ProofingIssueType.OfficialStyleGrammarError ||
@@ -197,7 +211,8 @@ namespace MyanmarSpellChecker.Core.Models
                 if (IsGrammarOrStyle || IsContextualWarning)
                     return false;
                 if (IssueType == ProofingIssueType.ZawgyiEncodingError ||
-                    IssueType == ProofingIssueType.LookalikeCharacterError)
+                    IssueType == ProofingIssueType.LookalikeCharacterError ||
+                    IssueType == ProofingIssueType.HiddenZeroWidthCharacter)
                     return false;
                 if (txt.IndexOf('\u200B') >= 0 || txt.IndexOf('\u200C') >= 0 ||
                     txt.IndexOf('\u200D') >= 0 || txt.IndexOf('\uFEFF') >= 0)
@@ -254,6 +269,8 @@ namespace MyanmarSpellChecker.Core.Models
         {
             get
             {
+                if (IsHiddenZeroWidth)
+                    return Localization.UiLocalizer.Pick("◆ Hidden ZWSP (Zero-Width)", "◆ မမြင်ရသော ZWSP (ခြားနားချက်)");
                 if (IsContextualWarning)
                     return Localization.UiLocalizer.Pick("⚠ Context Check (Review)", "⚠ အနက်သံသယ (စိစစ်ရန်)");
                 if (IsHighCertaintyPrecheck)

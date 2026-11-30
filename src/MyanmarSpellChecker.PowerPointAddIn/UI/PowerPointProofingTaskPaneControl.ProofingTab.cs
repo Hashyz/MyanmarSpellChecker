@@ -619,7 +619,7 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
                 if (!_isDockedChecklistMode && !_isScanning)
                 {
                     int zwspCellIssues = filtered.Count(i => MyanmarZwspToolkit.ContainsAnyZeroWidthChar(i.Issue.OriginalText));
-                    if (zwspCellIssues >= 2)
+                    if (zwspCellIssues >= 1)
                     {
                         batchControls.Add(BuildExcelHiddenZwspBannerCard(cardWidth, innerWrap, zwspCellIssues));
                     }
@@ -731,17 +731,17 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
 
         private Control BuildExcelHiddenZwspBannerCard(int cardWidth, int innerWrap, int zwspCellIssues)
         {
-            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(180, 114, 8));
+            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(124, 58, 237));
             int r = 0;
 
             var lblInfo = new Label
             {
                 Text = UiLocalizer.Pick(
-                    $"✨ {zwspCellIssues:N0} cell issue(s) contain hidden Zero-Width Space (ZWSP) characters — silently breaks VLOOKUP, XLOOKUP, SUMIF & PivotTable grouping!",
-                    $"✨ အကွက် ({zwspCellIssues:N0}) နေရာ၌ မမြင်ရသော ZWSP ပါဝင်နေပါသည် — VLOOKUP, XLOOKUP, SUMIF နှင့် PivotTable တွက်ချက်မှုများကို အမှားဖြစ်စေပါသည်!"),
+                    $"✨ {zwspCellIssues:N0} slide issue(s) contain hidden Zero-Width Space (ZWSP) (Purple underline) — click below to clean in 1 click!",
+                    $"✨ ဆလိုက် ({zwspCellIssues:N0}) နေရာ၌ မမြင်ရသော ZWSP ပါဝင်နေပါသည် (ခရမ်းရောင်မျဉ်း) — တစ်ချက်နှိပ် သန့်စင်နိုင်ပါသည်!"),
                 Font = _fontSmallBold,
-                ForeColor = Color.FromArgb(113, 63, 18),
-                BackColor = Color.FromArgb(254, 249, 195),
+                ForeColor = Color.FromArgb(91, 33, 182),
+                BackColor = Color.FromArgb(245, 240, 255),
                 AutoSize = true,
                 MaximumSize = new Size(innerWrap, 0),
                 Tag = WrapTag,
@@ -754,11 +754,11 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
 
             var btnStrip = CreatePillButton(
                 UiLocalizer.Pick(
-                    "✨ Strip All Hidden ZWSP Across Sheet (Protect VLOOKUP)",
-                    "✨ ဇယားတစ်ခုလုံးရှိ မမြင်ရသော ZWSP အားလုံး ချက်ချင်းဖယ်ရှားမည်"),
-                Color.FromArgb(16, 118, 62),
+                    "✨ Clean All Hidden ZWSP Across Presentation",
+                    "✨ ဆလိုက်တွဲတစ်ခုလုံးရှိ မမြင်ရသော ZWSP အားလုံး ဖယ်ရှားမည်"),
+                Color.FromArgb(124, 58, 237),
                 Color.White,
-                Color.FromArgb(14, 98, 50),
+                Color.FromArgb(109, 40, 217),
                 _fontSmallBold);
             btnStrip.Click += (s, e) => RequestStripAllZwsp?.Invoke(false);
             card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -890,32 +890,41 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
             int duplicateWordCount)
         {
             ProofingIssue issue = item.Issue;
+            bool isZeroWidth = issue.IsHiddenZeroWidth;
             bool isReviewNeeded = issue.IsReviewNeeded;
-            Color accentColor = isReviewNeeded
-                ? Color.FromArgb(218, 162, 0)
-                : (issue.IsGrammarOrStyle ? Color.FromArgb(24, 90, 188) : Color.FromArgb(204, 38, 38));
-
-            Color badgeTextColor = isReviewNeeded
-                ? Color.FromArgb(138, 94, 0)
-                : accentColor;
-
-            Color diffBannerBg = isReviewNeeded
-                ? Color.FromArgb(254, 249, 195)
-                : (issue.IsGrammarOrStyle ? Color.FromArgb(238, 245, 255) : Color.FromArgb(254, 239, 239));
-
-            string categoryText = issue.IsContextualWarning
-                ? UiLocalizer.Pick("⚠ Meaning / Context Check", "⚠ အနက်သံသယ (Context Check)")
+            Color accentColor = isZeroWidth
+                ? Color.FromArgb(124, 58, 237)
                 : (isReviewNeeded
-                    ? UiLocalizer.Pick("⚠ Review Needed (Name/Guess)", "⚠ စိစစ်ရန် (အမည်/ခန့်မှန်းချက်)")
-                    : (issue.IssueType switch
-                    {
-                        ProofingIssueType.NumeralClassifierError => UiLocalizer.Pick("● Numeral & Classifier", "● ဂဏန်းနှင့် မျိုးပြပစ္စည်း"),
-                        ProofingIssueType.OfficialStyleGrammarError => UiLocalizer.Pick("● Formal / Literary Grammar", "● ရုံးသုံး/စာပေ သဒ္ဒါ"),
-                        ProofingIssueType.PunctuationError => UiLocalizer.Pick("● Punctuation (၊ ။)", "● ပုဒ်ဖြတ်ပုဒ်ရပ် (၊ ။)"),
-                        ProofingIssueType.ZawgyiEncodingError => UiLocalizer.Pick("● Zawgyi Encoding Error", "● ဇော်ဂျီ ဖောင့်ကုဒ်အမှား"),
-                        ProofingIssueType.LookalikeCharacterError => UiLocalizer.Pick("● Lookalike Character (၀/ဝ, စဉ်/စဥ်)", "● ဆင်တူအက္ခရာ (၀/ဝ ၊ စဉ်/စဥ်)"),
-                        _ => UiLocalizer.Pick("● Spelling Issue", "● စာလုံးပေါင်းသတ်ပုံ")
-                    }));
+                    ? Color.FromArgb(218, 162, 0)
+                    : (issue.IsGrammarOrStyle ? Color.FromArgb(24, 90, 188) : Color.FromArgb(204, 38, 38)));
+
+            Color badgeTextColor = isZeroWidth
+                ? Color.FromArgb(109, 40, 217)
+                : (isReviewNeeded
+                    ? Color.FromArgb(138, 94, 0)
+                    : accentColor);
+
+            Color diffBannerBg = isZeroWidth
+                ? Color.FromArgb(245, 240, 255)
+                : (isReviewNeeded
+                    ? Color.FromArgb(254, 249, 195)
+                    : (issue.IsGrammarOrStyle ? Color.FromArgb(238, 245, 255) : Color.FromArgb(254, 239, 239)));
+
+            string categoryText = isZeroWidth
+                ? UiLocalizer.Pick("◆ Hidden ZWSP (Zero-Width)", "◆ မမြင်ရသော ZWSP (ခြားနားချက်)")
+                : (issue.IsContextualWarning
+                    ? UiLocalizer.Pick("⚠ Meaning / Context Check", "⚠ အနက်သံသယ (Context Check)")
+                    : (isReviewNeeded
+                        ? UiLocalizer.Pick("⚠ Review Needed (Name/Guess)", "⚠ စိစစ်ရန် (အမည်/ခန့်မှန်းချက်)")
+                        : (issue.IssueType switch
+                        {
+                            ProofingIssueType.NumeralClassifierError => UiLocalizer.Pick("● Numeral & Classifier", "● ဂဏန်းနှင့် မျိုးပြပစ္စည်း"),
+                            ProofingIssueType.OfficialStyleGrammarError => UiLocalizer.Pick("● Formal / Literary Grammar", "● ရုံးသုံး/စာပေ သဒ္ဒါ"),
+                            ProofingIssueType.PunctuationError => UiLocalizer.Pick("● Punctuation (၊ ။)", "● ပုဒ်ဖြတ်ပုဒ်ရပ် (၊ ။)"),
+                            ProofingIssueType.ZawgyiEncodingError => UiLocalizer.Pick("● Zawgyi Encoding Error", "● ဇော်ဂျီ ဖောင့်ကုဒ်အမှား"),
+                            ProofingIssueType.LookalikeCharacterError => UiLocalizer.Pick("● Lookalike Character (၀/ဝ, စဉ်/စဥ်)", "● ဆင်တူအက္ခရာ (၀/ဝ ၊ စဉ်/စဥ်)"),
+                            _ => UiLocalizer.Pick("● Spelling Issue", "● စာလုံးပေါင်းသတ်ပုံ")
+                        })));
 
             var card = CreateStyledCardContainer(cardWidth, accentColor, item);
             int row = 0;

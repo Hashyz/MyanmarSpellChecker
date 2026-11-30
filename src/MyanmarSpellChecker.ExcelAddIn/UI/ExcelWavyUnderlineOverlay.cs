@@ -441,6 +441,7 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
                     using (var penRed = CreateWavePen(Color.FromArgb(236, 217, 48, 37), penWidth))
                     using (var penBlue = CreateWavePen(Color.FromArgb(236, 26, 115, 232), penWidth))
                     using (var penYellow = CreateWavePen(Color.FromArgb(244, 234, 176, 0), penWidth))
+                    using (var penPurple = CreateWavePen(Color.FromArgb(240, 124, 58, 237), penWidth))
                     {
                         for (int cIdx = 0; cIdx < visibleCellGroups.Count; cIdx++)
                         {
@@ -537,9 +538,11 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
                                     if (clippedX2 - clippedX1 < 4.0f || waveY < cellDrawClip.Top + 2 || waveY > cellDrawClip.Bottom - 1)
                                         continue;
 
-                                    Pen activePen = item.Issue.IsReviewNeeded
-                                        ? penYellow
-                                        : (item.Issue.IsGrammarOrStyle ? penBlue : penRed);
+                                    Pen activePen = item.Issue.IsHiddenZeroWidth
+                                        ? penPurple
+                                        : (item.Issue.IsReviewNeeded
+                                            ? penYellow
+                                            : (item.Issue.IsGrammarOrStyle ? penBlue : penRed));
 
                                     DrawCrispWavyLine(g, activePen, clippedX1, clippedX2, waveY, dpiScale);
                                     drawnWaves++;

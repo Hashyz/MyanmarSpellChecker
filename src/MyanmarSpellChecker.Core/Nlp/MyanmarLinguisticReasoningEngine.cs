@@ -269,8 +269,9 @@ namespace MyanmarSpellChecker.Core.Nlp
                 return string.Join(" ", parts);
             }
 
-            // 2. Lookalike Unicode Codepoint Forensics (checks true Unicode codepoint confusions first, then Pali Pat-Sint lookalike normalizations)
-            if (issue.IssueType == ProofingIssueType.LookalikeCharacterError)
+            // 2. Lookalike Unicode Codepoint & Hidden Zero-Width Forensics
+            if (issue.IssueType == ProofingIssueType.LookalikeCharacterError ||
+                issue.IssueType == ProofingIssueType.HiddenZeroWidthCharacter)
             {
                 bool isTrueCodepointLookalike =
                     origRaw.IndexOf('\u1040') >= 0 ||

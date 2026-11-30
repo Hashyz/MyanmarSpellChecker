@@ -3763,7 +3763,7 @@ namespace MyanmarSpellChecker.Core.Tests
 
                 // Verify <checkBox> elements do NOT carry invalid CustomUI XSD attributes ('size' or 'imageMso')
                 var checkBoxes = xmlDoc.GetElementsByTagName("checkBox");
-                Assert.Equal(3, checkBoxes.Count);
+                Assert.Equal(5, checkBoxes.Count);
                 foreach (System.Xml.XmlElement cb in checkBoxes)
                 {
                     Assert.False(cb.HasAttribute("size"), $"{hostName} checkBox '{cb.GetAttribute("id")}' must not have invalid XSD attribute 'size'.");
@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.88.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.89.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.88.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.89.0", "1.0.88.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.88", "1.0.87.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.88.0", "1.0.88.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.87.0", "1.0.88.0"));
-            Assert.Equal("v1.0.88", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.88.0"));
+            Assert.Equal("1.0.89.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.89.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.89", "1.0.88.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.89.0", "1.0.89.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.88.0", "1.0.89.0"));
+            Assert.Equal("v1.0.89", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.89.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -4892,6 +4892,112 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.Contains("ApplyLocalUpdateFile", setupCode, StringComparison.Ordinal);
             Assert.Contains("UseMnemonic = false", setupCode, StringComparison.Ordinal);
             Assert.False(setupCode.Any(char.IsSurrogate), "Setup/Program.cs must contain zero UTF-16 surrogates.");
+        }
+
+        [Fact]
+        public void V89_PersonalNameIgnoreTogglePurpleZwspAndRibbonMenu_Gate()
+        {
+            string repoRoot = TestPaths.RepoRoot;
+            var repo = new EncryptedDictionaryRepository(TestPaths.EncryptedDbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+            var engine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. Default IgnorePersonalNames = true: unspaced & spaced Burmese, Ethnic, Academic & Monastic names produce 0 false alarms
+            Assert.True(engine.IgnorePersonalNames);
+            Assert.False(engine.ShowAllHiddenZwsp);
+
+            string[] cleanPersonalNameSentences =
+            {
+                "ဦးထက်ရာဇာနှင့် ဒေါ်သီတာမာတို့က ကျောက်ဆည်တက္ကသိုလ်တွင် သုတေသနပြုလုပ်သည်။",
+                "ပါမောက္ခ ဒေါက်တာ သန့် ဇင် ထွန်းနှင့် ဦး အောင် ကျော် မိုးတို့က တက်ရောက်ဆွေးနွေးသည်။",
+                "မဖြူဖြူသင်း၊ စိုင်းခမ်းလိတ်၊ စောဘဦးကြီး၊ နော်ဖောအယ်ထားနှင့် ဆရာတော် ဦးကောဝိဒတို့ ပါဝင်သည်။"
+            };
+            foreach (string sent in cleanPersonalNameSentences)
+            {
+                var fp = engine.CheckText(sent);
+                Assert.True(fp.Count == 0, $"Expected 0 issues on personal-name sentence '{sent}', got: {string.Join(", ", fp.Select(x => x.OriginalText + "->" + x.Suggestions.FirstOrDefault()?.Replacement))}");
+            }
+
+            // 2. Real Unicode keystroke bugs inside names (e.g. 'ဦး' or digit-zero '၀င်း') are STILL caught even when IgnorePersonalNames = true
+            var lookalikeInName = engine.CheckText("ဦးအောင်ကျော်နှင့် ဒေါ်၀င်းမာတို့ တက်ရောက်သည်။");
+            Assert.Contains(lookalikeInName, i => i.IssueType == ProofingIssueType.LookalikeCharacterError && i.Suggestions.Any(s => s.Replacement.Contains("ဦး")));
+            Assert.Contains(lookalikeInName, i => i.IssueType == ProofingIssueType.LookalikeCharacterError && i.Suggestions.Any(s => s.Replacement.Contains("ဝင်း")));
+
+            // 3. ProofingUserOptions persistence + toggling IgnorePersonalNames = false checks unusual syllables after honorifics
+            string tmpCfg = Path.Combine(Path.GetTempPath(), "msc_v89_opts_" + Guid.NewGuid().ToString("N") + ".cfg");
+            try
+            {
+                var opts = new ProofingUserOptions { IgnorePersonalNames = false, ShowAllHiddenZwsp = true };
+                opts.Save(tmpCfg);
+                var reloaded = ProofingUserOptions.Load(tmpCfg);
+                Assert.False(reloaded.IgnorePersonalNames);
+                Assert.True(reloaded.ShowAllHiddenZwsp);
+            }
+            finally
+            {
+                if (File.Exists(tmpCfg)) File.Delete(tmpCfg);
+            }
+
+            string syntheticRareName = "ဦးခွမ်းဇွတ်ဖျန်း တက်ရောက်သည်။";
+            Assert.Empty(engine.CheckText(syntheticRareName));
+            engine.IgnorePersonalNames = false;
+            Assert.NotEmpty(engine.CheckText(syntheticRareName));
+            engine.IgnorePersonalNames = true;
+
+            // 4. Purple ZWSP (#7C3AED = HiddenZeroWidthCharacter):
+            //    - Mid-word ZWSP is HiddenZeroWidthCharacter + IsAutoFixSafe == true (cleaned by Fix All)
+            //    - Clean boundary wrap ZWSP is silent by default, and when ShowAllHiddenZwsp == true is HiddenZeroWidthCharacter + RequiresReviewBeforeBatchFix == true (skipped by Fix All)
+            var midWordZw = engine.CheckText("မှတ်ပုံ\u200Bတင် စာရင်းကို စစ်ဆေးသည်။");
+            Assert.Single(midWordZw);
+            Assert.Equal(ProofingIssueType.HiddenZeroWidthCharacter, midWordZw[0].IssueType);
+            Assert.True(midWordZw[0].IsHiddenZeroWidth);
+            Assert.True(midWordZw[0].IsAutoFixSafe);
+            Assert.Equal("မှတ်ပုံတင်", midWordZw[0].Suggestions[0].Replacement);
+
+            string cleanWrapText = "ဝန်ကြီးဌာန\u200Bဆောင်ရွက်ချက်ကို စစ်ဆေးသည်။";
+            Assert.Empty(engine.CheckText(cleanWrapText));
+
+            engine.ShowAllHiddenZwsp = true;
+            var shownWrapZw = engine.CheckText(cleanWrapText);
+            Assert.Single(shownWrapZw);
+            Assert.Equal(ProofingIssueType.HiddenZeroWidthCharacter, shownWrapZw[0].IssueType);
+            Assert.True(shownWrapZw[0].IsHiddenZeroWidth);
+            Assert.True(shownWrapZw[0].RequiresReviewBeforeBatchFix);
+            Assert.False(shownWrapZw[0].IsAutoFixSafe);
+            engine.ShowAllHiddenZwsp = false;
+
+            // Excel strict cell ZWSP emits HiddenZeroWidthCharacter (Purple) even at trailing cell boundary
+            var excelCellZw = MyanmarSpellChecker.Core.Spreadsheet.SpreadsheetProofingHelper.EvaluateSpreadsheetCellWithStrictZwsp(engine, "ရန်ကုန်\u200B");
+            Assert.Single(excelCellZw);
+            Assert.Equal(ProofingIssueType.HiddenZeroWidthCharacter, excelCellZw[0].IssueType);
+            Assert.True(excelCellZw[0].IsAutoFixSafe);
+
+            // 5. Verify Purple underline constants & Ribbon [Options & ZWSP] menu XML across Word, Excel & PowerPoint
+            string wordUnderlineMgr = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\SafeUnderlineManager.cs"));
+            Assert.Contains("WdColorPurpleZeroWidth = (Word.WdColor)0x00ED3A7C", wordUnderlineMgr, StringComparison.Ordinal);
+
+            foreach (string relPath in new[]
+            {
+                @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs",
+                @"src\MyanmarSpellChecker.ExcelAddIn\ExcelThisAddIn.cs",
+                @"src\MyanmarSpellChecker.PowerPointAddIn\PowerPointThisAddIn.cs"
+            })
+            {
+                string src = File.ReadAllText(Path.Combine(repoRoot, relPath));
+                int xmlStart = src.IndexOf("<customUI ", StringComparison.Ordinal);
+                int xmlEnd = src.IndexOf("</customUI>", StringComparison.Ordinal);
+                string rawXml = src.Substring(xmlStart, (xmlEnd + "</customUI>".Length) - xmlStart);
+
+                var xmlDoc = new System.Xml.XmlDocument();
+                xmlDoc.LoadXml(rawXml);
+                Assert.Contains("id='MnuProofingOptions'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("id='ChkIgnorePersonalNames'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("id='ChkShowAllZwsp'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("id='BtnRibbonCleanAllZwsp'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("OnRibbonToggleIgnorePersonalNames", src, StringComparison.Ordinal);
+                Assert.Contains("OnRibbonToggleShowAllZwsp", src, StringComparison.Ordinal);
+                Assert.Contains("OnRibbonCleanAllZwsp", src, StringComparison.Ordinal);
+            }
         }
     }
 }

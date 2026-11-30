@@ -1031,7 +1031,8 @@ namespace MyanmarSpellChecker.Core.Nlp
         internal static List<ProofingIssue> FindZeroWidthWordCorruptions(
             string text,
             MyanmarTrie? trie = null,
-            bool brokenSyllableOnly = false)
+            bool brokenSyllableOnly = false,
+            bool flagAllZeroWidth = false)
         {
             var found = new List<ProofingIssue>();
             if (string.IsNullOrEmpty(text) || text.IndexOfAny(ZeroWidthOrDottedChars) < 0)
@@ -1041,6 +1042,7 @@ namespace MyanmarSpellChecker.Core.Nlp
             {
                 Group g = m.Groups["Target"];
                 bool hasDottedCircle = g.Value.IndexOf('\u25CC') >= 0;
+                bool isCleanWrapBoundaryOnly = false;
                 if (!hasDottedCircle)
                 {
                     bool isMidWordOrBroken = Typography.MyanmarZwspToolkit.IsMidWordOrBrokenWordZwsp(
@@ -1048,22 +1050,29 @@ namespace MyanmarSpellChecker.Core.Nlp
                         trie,
                         out bool isBrokenSyllable);
 
-                    if (brokenSyllableOnly)
+                    if (!flagAllZeroWidth)
                     {
-                        if (!isBrokenSyllable)
+                        if (brokenSyllableOnly)
+                        {
+                            if (!isBrokenSyllable)
+                                continue;
+                        }
+                        else if (!isMidWordOrBroken)
+                        {
+                            // Clean word/phrase boundary ZWSP (e.g. ဝန်ကြီးဌာန[ZWSP]ဆောင်ရွက်ချက် or မှတ်ပုံတင်ထားခြင်း[ZWSP]အတွက်)
+                            // used intentionally for line wrapping in Microsoft Word — do not falsely underline unless ShowAllHiddenZwsp is on!
                             continue;
+                        }
                     }
                     else if (!isMidWordOrBroken)
                     {
-                        // Clean word/phrase boundary ZWSP (e.g. ဝန်ကြီးဌာန[ZWSP]ဆောင်ရွက်ချက် or မှတ်ပုံတင်ထားခြင်း[ZWSP]အတွက်)
-                        // used intentionally for line wrapping in Microsoft Word — do not falsely underline!
-                        continue;
+                        isCleanWrapBoundaryOnly = true;
                     }
                 }
 
                 int targetIndex = g.Index;
                 string targetRaw = g.Value;
-                if (trie != null && !hasDottedCircle && targetRaw.Length > 12)
+                if (trie != null && !hasDottedCircle && !isCleanWrapBoundaryOnly && targetRaw.Length > 12)
                 {
                     NarrowZeroWidthSpanToEnclosingWord(targetRaw, trie, brokenSyllableOnly, out int relOffset, out string narrowedRaw);
                     targetIndex += relOffset;
@@ -1072,11 +1081,23 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                 string stripped = StripZeroWidthRegex.Replace(targetRaw, string.Empty);
                 string cleaned = UnicodeNormalizer.NormalizeCanonicalOrder(UnicodeNormalizer.FixLookalikeCharacters(stripped));
+                var zwIssueType = hasDottedCircle
+                    ? ProofingIssueType.LookalikeCharacterError
+                    : ProofingIssueType.HiddenZeroWidthCharacter;
+                string zwMsg = isCleanWrapBoundaryOnly
+                    ? $"စာကြောင်းဆင်းညှိရန် မမြင်ရသော Zero-Width Space (ZWSP) ပါဝင်နေပါသည် — Ctrl+F ရှာဖွေလိုပါက '{cleaned}' ဟု ဖယ်ရှားနိုင်ပါသည်။"
+                    : $"စာလုံးအတွင်း မမြင်ရသော ခြားနားသင်္ကေတ (Zero-Width Space) ဝင်နေပါသည် — ရှာဖွေမှု (Ctrl+F) မပျက်စေရန် '{cleaned}' ဟု တစ်ဆက်တည်း ရေးသားရမည်။";
+
+                int countBefore = found.Count;
                 AddGrammarOrSpellingIssue(
                     found, targetIndex, targetRaw.Length, targetRaw, cleaned,
-                    ProofingIssueType.LookalikeCharacterError,
-                    $"စာလုံးအတွင်း မမြင်ရသော ခြားနားသင်္ကေတ (Zero-Width Space) ဝင်နေပါသည် — ရှာဖွေမှု (Ctrl+F) မပျက်စေရန် '{cleaned}' ဟု တစ်ဆက်တည်း ရေးသားရမည်။",
-                    "ယူနီကုဒ် စာလုံးပေါင်းအမှန်", "WORD", true);
+                    zwIssueType,
+                    zwMsg,
+                    "ZWSP ဖယ်ရှားသန့်စင်မည်", "WORD", true);
+                if (isCleanWrapBoundaryOnly && found.Count > countBefore)
+                {
+                    found[found.Count - 1].RequiresReviewBeforeBatchFix = true;
+                }
             }
             return found;
         }
