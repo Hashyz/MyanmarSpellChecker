@@ -6,7 +6,7 @@
 > **100% Offline Unified 3-in-1 Microsoft Office Suite** (`Word + Excel + PowerPoint`, `.NET Framework 4.8`)  
 > **Author:** **Htet Yar Zar (ထက်ရာဇာ)** — Department of Geology, Kyaukse University, Kyaukse, Myanmar  
 > **Special Dedication:** **U Moe Kyaw Thu (ဦးမိုးကျော်သူ)** • **Collaborators:** **Hein Htet Zaw (ဟိန်းထက်ဇော်)** & **Thu Reain Khant (သူရိန်ခန့်)**  
-> **License:** GNU GPL v3.0 + Mandatory Section 7(b) Attribution (`183,038` Compiled Entries • Zero Internet Calls)
+> **License:** GNU GPL v3.0 + Mandatory Section 7(b) Attribution (`235,928` Compiled Entries • Zero Internet Calls)
 
 ## Table of Contents / မာတိကာ
 - [**01. Quick-Start & 1-Click Offline Installation** — *အမြန်စတင်အသုံးပြုနည်းနှင့် Offline ထည့်သွင်းနည်း*](#quick-start)
@@ -90,7 +90,7 @@
 | Proofing (စာစစ်) | Clear Marks (မျဉ်းရှင်းမည်) | Word, Excel, PPT | Hides all temporary proofing underlines and suppresses stray Word English red squiggles on Burmese words. (စစ်ဆေးရေးမျဉ်းများကို ချက်ချင်းဖယ်ရှားပေးသည်။) |
 | Proofing (စာစစ်) | Category Filters & ↑ / ↓ Stepper | Word, Excel, PPT | Filters cards by All, Spelling (သတ်ပုံ), Grammar (သဒ္ဒါ), or Context (အနက်) and jumps issue-by-issue. (အမှားအမျိုးအစားအလိုက် ခွဲထုတ်ကြည့်ရှုနိုင်သည်။) |
 | Proofing (စာစစ်) | ≡ Report ▾ (5-Format Quality Audit Exporter) | Word, Excel, PPT | Exports Printable A4 Word (.docx), Multi-Sheet Excel (.xlsx), Executive PPT (.pptx), CSV, or HTML/PDF report. (A4 ပုံနှိပ်အသင့် အစီရင်ခံစာ ၅ မျိုး ထုတ်ပေးသည်။) |
-| Dictionary (အဘိဓာန်) | 183,038-Entry Bilingual EN ⇄ MM Search | Word, Excel, PPT | Instant offline lookup by Myanmar, English, Romanized Burmese ('mingalaba', 'kyaukse'), or Zawgyi. (မြန်မာ၊ အင်္ဂလိပ်၊ ရိုမန်အသံထွက် တို့ဖြင့် ရှာနိုင်သည်။) |
+| Dictionary (အဘိဓာန်) | 235,928-Entry Bilingual EN ⇄ MM & Pcode Search | Word, Excel, PPT | Instant offline lookup by Myanmar, English, MIMU Pcode ('MMR...'), Romanized Burmese ('mingalaba', 'kyaukse'), or Zawgyi. (မြန်မာ၊ အင်္ဂလိပ်၊ MIMU Pcode၊ ရိုမန်အသံထွက် တို့ဖြင့် ရှာနိုင်သည်။) |
 | Dictionary (အဘိဓာန်) | Dual Spoken Sandhi + IPA & ▶ EN Audio TTS | Word, Excel, PPT | Shows natural Burmese spoken pronunciation + IPA and speaks English headwords aloud offline. (မြန်မာအသံထွက်နှင့် အင်္ဂလိပ် အသံထွက် ▶ EN နားထောင်နိုင်သည်။) |
 | Dictionary (အဘိဓာန်) | 25,001 Encyclopedia, 1,929 Proverbs & 8 Domains | Word, Excel, PPT | Filter by သတ်ပုံကျမ်း, အဘိဓာန်, ဗဟုသုတ Encyclopedia, 8 Domains (Geology ဘူမိဗေဒ, Legal, Medical...), Gazetteer & Proverbs. (စွယ်စုံကျမ်း၊ စကားပုံနှင့် နယ်ပယ် ၈ ခု ပါဝင်သည်။) |
 | Dictionary (အဘိဓာန်) | Corpus Collocations (▸), Synonyms & ★ Bookmarks | Word, Excel, PPT | Displays real-world word pairings from 109,880 bigrams and syncs ★ Saved words across Office. (တွဲသုံးလေ့ရှိသော စကားလုံးများနှင့် ★ မှတ်သားချက်များ ပါဝင်သည်။) |
@@ -209,12 +209,12 @@
 ## 05. Offline Bilingual Dictionary (EN ⇄ MM), Audio & 25,001 Encyclopedia
 ### အော့ဖ်လိုင်း အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန်၊ အသံထွက်နှင့် စွယ်စုံဗဟုသုတကျမ်း
 
-> **EN:** Search 96,276 official Burmese headwords, 57,064 English-Myanmar entries, 25,001 Encyclopedia articles, 1,929 Proverbs, 9,221 Gazetteer places, and 8 Specialized Domains with zero internet.  
-> **MM:** အင်တာနက်လုံးဝမလိုဘဲ သတ်ပုံကျမ်း (၉၆,၂၇၆ ပုဒ်)၊ အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန် (၅၇,၀၆၄ ပုဒ်)၊ စွယ်စုံဗဟုသုတ (၂၅,၀၀၁ ပုဒ်)၊ စကားပုံ (၁,၉၂၉ ပုဒ်) နှင့် ပညာရပ်နယ်ပယ် (၈) ခုကို ရှာဖွေနိုင်ပါသည်။
+> **EN:** Search 147,673 official Burmese & MIMU v9.7 headwords, 57,543 English-Myanmar entries, 25,001 Encyclopedia articles, 2,172 Proverbs, all 91,144 MIMU v9.7 Gazetteer places, and 8 Specialized Domains with zero internet.  
+> **MM:** အင်တာနက်လုံးဝမလိုဘဲ သတ်ပုံကျမ်းနှင့် MIMU v9.7 တစ်နိုင်ငံလုံး ဒေသအမည် (၁၄၇,၆၇၃ ပုဒ်)၊ အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန် (၅၇,၅၄၃ ပုဒ်)၊ စွယ်စုံဗဟုသုတ (၂၅,၀၀၁ ပုဒ်)၊ စကားပုံ (၂,၁၇၂ ပုဒ်) နှင့် ပညာရပ်နယ်ပယ် (၈) ခုကို ရှာဖွေနိုင်ပါသည်။
 
-![Figure 6 — 183,038-Entry Bilingual EN ⇄ MM Dictionary, Spoken Pronunciation & Encyclopedia Tab](images/fig06-bilingual-dictionary-and-encyclopedia.png)
+![Figure 6 — 235,928-Entry Bilingual EN ⇄ MM Dictionary, Full MIMU v9.7 Gazetteer & Encyclopedia Tab](images/fig06-bilingual-dictionary-and-encyclopedia.png)
 
-**Figure 6 (`ပုံ 6`) — 183,038-Entry Bilingual EN ⇄ MM Dictionary, Spoken Pronunciation & Encyclopedia Tab / အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန်၊ အသံထွက် (▶ EN) နှင့် စွယ်စုံဗဟုသုတ ရှာဖွေရေးတက်ဘ်**  
+**Figure 6 (`ပုံ 6`) — 235,928-Entry Bilingual EN ⇄ MM Dictionary, Full MIMU v9.7 Gazetteer & Encyclopedia Tab / အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန်၊ အသံထွက် (▶ EN) နှင့် စွယ်စုံဗဟုသုတ ရှာဖွေရေးတက်ဘ်**  
 *Type Burmese, English, Romanized Burmese ('thatpon', 'kyaukse'), or Zawgyi to view official orthography, numbered senses, spoken sandhi/IPA, audio TTS, and corpus collocations.*  
 *မြန်မာ၊ အင်္ဂလိပ်၊ ရိုမန်အသံထွက် သို့မဟုတ် ဇော်ဂျီဖြင့် ရိုက်ရှာရုံဖြင့် သတ်ပုံအမှန်၊ အသံထွက်၊ အဓိပ္ပာယ်နှင့် တွဲသုံးစကားလုံးများကို ချက်ချင်းဖော်ပြပေးပုံ။*
 
@@ -306,7 +306,7 @@
 | :---: | :--- | :--- |
 | **①** | **100% Live Myanmar UI Mode (က/A မြန်မာ)**<br/>*၁၀၀% မြန်မာဘာသာ စနစ်မျက်နှာပြင်* | Every tab, button, tooltip, and status message switches immediately between English and Myanmar with zero Office restart.<br/>*တက်ဘ်၊ ခလုတ်နှင့် ရှင်းလင်းချက်အားလုံးကို မြန်မာဘာသာဖြင့် တိုက်ရိုက်ပြောင်းလဲ သုံးစွဲနိုင်သည်။* |
 | **②** | **Shared Custom Dictionary (မှတ်သားစာ)**<br/>*Word • Excel • PPT ဘုံသုံး ကိုယ်ပိုင်အဘိဓာန်* | Add personal names, university departments, or ministry acronyms once — instantly recognized across Word, Excel & PowerPoint.<br/>*လူအမည်၊ ဌာနအမည်များကို တစ်ကြိမ်ထည့်သွင်းရုံဖြင့် Office သုံးမျိုးလုံးတွင် တစ်ပြိုင်နက် သိရှိမှတ်သားပေးသည်။* |
-| **③** | **100% Free Offline Open-Source Status**<br/>*လိုင်စင်ဖိုင်မလိုသော ၁၀၀% အခမဲ့ အော့ဖ်လိုင်းစနစ်* | Confirms all 183,038 lexicon & encyclopedia entries are active offline with no .lic activation key required.<br/>*အင်တာနက်နှင့် .lic လိုင်စင်ဖိုင် လုံးဝမလိုဘဲ ဝေါဟာရ ၁၈၃,၀၃၈ ပုဒ်လုံး အသင့်အလုပ်လုပ်နေကြောင်း ပြသပေးသည်။* |
+| **③** | **100% Free Offline Open-Source Status**<br/>*လိုင်စင်ဖိုင်မလိုသော ၁၀၀% အခမဲ့ အော့ဖ်လိုင်းစနစ်* | Confirms all 235,928 lexicon, MIMU v9.7 Gazetteer & encyclopedia entries are active offline with no .lic activation key required.<br/>*အင်တာနက်နှင့် .lic လိုင်စင်ဖိုင် လုံးဝမလိုဘဲ ဝေါဟာရ ၂၃၅,၉၂၈ ပုဒ်လုံး အသင့်အလုပ်လုပ်နေကြောင်း ပြသပေးသည်။* |
 | **④** | **Author Attribution & Offline Guide Launchers**<br/>*ဖန်တီးသူ ဂုဏ်ပြုမှတ်တမ်းနှင့် လမ်းညွှန်စာအုပ် ခလုတ်များ* | Preserves GPLv3 Section 7(b) credits (Htet Yar Zar — Kyaukse University) and opens the HTML or A4 Word User Guide offline.<br/>*ဖန်တီးသူ ထက်ရာဇာ (ကျောက်ဆည်တက္ကသိုလ်) မှတ်တမ်းနှင့် HTML / Word A4 လမ်းညွှန်စာအုပ် အမြန်ဖွင့်ခလုတ်များ ပါဝင်သည်။* |
 
 #### 8.1 Common Questions & Instant Fixes / ၈.၁ အမေးများသော ပြဿနာများနှင့် အမြန်ဖြေရှင်းနည်း

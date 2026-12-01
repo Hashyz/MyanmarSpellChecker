@@ -313,7 +313,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                         return;
                 }
 
-                if (windowLen == 2 && !e.IsOfficialThatpon && e.IsProperNoun && !followedByGeoClassifier)
+                if ((windowLen == 2 || e.Frequency < 220) && !e.IsOfficialThatpon && e.IsProperNoun && !followedByGeoClassifier)
                     return;
                 if (!e.IsOfficialThatpon && IsBiographyPersonEntry(e))
                     return;
@@ -405,7 +405,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                 {
                     bool allowWholeWordOfficialPaliRepair =
                         !isPartialSliceOfRun &&
-                        (e.IsOfficialThatpon || e.IsProperNoun) &&
+                        (e.IsOfficialThatpon || (e.IsProperNoun && e.Frequency >= 220)) &&
                         e.Frequency >= 25 &&
                         HasNonKinziPatSint(w) == spanHasNonKinziPatSint;
                     if (!allowWholeWordOfficialPaliRepair)
@@ -920,9 +920,21 @@ namespace MyanmarSpellChecker.Core.Nlp
 
         private bool IsPureVerbSyllable(string normSyl)
         {
-            return _trie.HasPosTag(normSyl, "V") &&
-                   !_trie.HasPosTag(normSyl, "N") &&
-                   !HonorificPrefixes.Contains(normSyl);
+            if (!_trie.HasPosTag(normSyl, "V") || HonorificPrefixes.Contains(normSyl))
+                return false;
+            if (_trie.TryGetExactEntries(normSyl, out var entries) && entries != null)
+            {
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var e = entries[i];
+                    if (e.IsProperNoun && !e.IsOfficialThatpon)
+                        continue;
+                    string pt = e.PosTag;
+                    if (!string.IsNullOrEmpty(pt) && pt.IndexOf("N", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return false;
+                }
+            }
+            return true;
         }
 
         private static bool IsOverlappingAny(List<ProofingIssue> existing, int start, int length)

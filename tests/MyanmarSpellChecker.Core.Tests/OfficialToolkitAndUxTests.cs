@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.89.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.90.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.89.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.89.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.89", "1.0.88.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.89.0", "1.0.89.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.88.0", "1.0.89.0"));
-            Assert.Equal("v1.0.89", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.89.0"));
+            Assert.Equal("1.0.90.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.90.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.90", "1.0.89.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.90.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.89.0", "1.0.90.0"));
+            Assert.Equal("v1.0.90", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.90.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -4998,6 +4998,75 @@ namespace MyanmarSpellChecker.Core.Tests
                 Assert.Contains("OnRibbonToggleShowAllZwsp", src, StringComparison.Ordinal);
                 Assert.Contains("OnRibbonCleanAllZwsp", src, StringComparison.Ordinal);
             }
+        }
+
+        [Fact]
+        public void V90_CompleteMimuV97Gazetteer91kPlacesSmartShieldAndPcodeSearch_Gate()
+        {
+            string dbPath = TestPaths.EncryptedDbPath;
+            var repo = new EncryptedDictionaryRepository(dbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+            trie.PrewarmSearchIndexes();
+
+            var generalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.GeneralStandard);
+            var formalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. Bare, suffixed, parenthesized, digit-zero-repaired & visual-order-repaired MIMU v9.7 places across all 8 sheets -> 0 red lines
+            string[] cleanMimuSamples =
+            {
+                "ဘိုကလေးမြို့နယ်ရှိ ဓနုံးချောင်းနှင့် အောက်လှည်းဆိပ်တို့သို့ ကွင်းဆင်းစစ်ဆေးသည်။",
+                "ကကက်၊ ကကက်ကျေးရွာအုပ်စု၊ ကင်ဝနှင့် ကင်ဝရပ်ကွက် စာရင်းကို ပြုစုသည်။",
+                "(ကျွန်းညိုကြီး) ကျွန်းထိပ်၊ ရှဝါကောင်နှင့် အောက်စဗွေ ဒေသများ ပါဝင်သည်။",
+                "ဓနု ကိုယ်ပိုင်အုပ်ချုပ်ခွင့်ရဒေသတွင် ဒေသဖွံ့ဖြိုးရေး ဆောင်ရွက်သည်။",
+                // Official MIMU WrongForm-homograph stems attached to administrative suffixes -> 0 red lines
+                "မတ္တရာမြို့နယ် တောင်ပြုံးကျေးရွာ၊ ကုက္ကိုလ်ကျေးရွာနှင့် ဆိတ်ကူးကျေးရွာတို့တွင် စာရင်းကောက်ယူသည်။",
+                "ဗဟန်းမြို့နယ် ဝင်္ဂဘာရပ်ကွက်၊ မရမ်းပင်ရပ်ကွက်နှင့် ရေပုန်းရပ်ကွက်တို့သို့ သွားရောက်သည်။",
+                "တောင်ပြုံးစံပြကျေးရွာတွင် လမ်းတံတား ပြုပြင်သည်။"
+            };
+
+            foreach (string sample in cleanMimuSamples)
+            {
+                var gIssues = generalEngine.CheckText(sample, cacheParagraph: false);
+                Assert.True(gIssues.Count == 0, $"Unexpected General issue on MIMU sample '{sample}': {string.Join(", ", gIssues.Select(x => x.OriginalText))}");
+
+                var fIssues = formalEngine.CheckText(sample, cacheParagraph: false);
+                Assert.True(fIssues.Count == 0, $"Unexpected Formal issue on MIMU sample '{sample}': {string.Join(", ", fIssues.Select(x => x.OriginalText))}");
+            }
+
+            // 2. Normal prose checks for bare WrongForms MUST remain 100% active
+            var proseSeikKu = generalEngine.CheckText("ကောင်းသော ဆိတ်ကူး ဖြစ်သည်။", cacheParagraph: false);
+            Assert.Contains(proseSeikKu, i => i.OriginalText == "ဆိတ်ကူး" && i.Suggestions.Any(s => s.Replacement == "စိတ်ကူး"));
+
+            var proseYaePone = generalEngine.CheckText("ရေပုန်းထဲတွင် ရေအပြည့်ထည့်ပါ။", cacheParagraph: false);
+            Assert.Contains(proseYaePone, i => i.OriginalText.Contains("ရေပုန်း") && i.Suggestions.Any(s => s.Replacement.Contains("ရေပုံး")));
+
+            // 3. Excel MIMU Pcode Row Shield: rows carrying MMR... Pcodes accept bare MIMU homographs, while ordinary rows still flag typos
+            object[,] mimuBlock = new object[,]
+            {
+                { "MMR010004055", "တောင်ပြုံး" },
+                { "MMR005012033", "ဆိတ်ကူး" },
+                { "MMR001001701512", "ရေပုန်း" },
+                { "MMR017024018", "ဓနုံးချောင်း" },
+                { "ORDINARY_ROW", "ဆိတ်ကူး" }
+            };
+            var sheetIssues = MyanmarSpellChecker.Core.Spreadsheet.SpreadsheetProofingHelper.ScanBlockValues(
+                generalEngine, "MIMU.xlsx", "_07_Village", 1, 1, 5, 2, mimuBlock, null, false);
+            Assert.Single(sheetIssues);
+            Assert.Equal(5, sheetIssues[0].Row);
+            Assert.Equal("ဆိတ်ကူး", sheetIssues[0].Issue.OriginalText);
+
+            // 4. Dictionary Search by MIMU Pcode (MMR...), English Place Name, and Consolidated Multi-Place Myanmar Headword
+            var pcodeHits = trie.SearchDictionary("MMR005026049");
+            Assert.Contains(pcodeHits, e => e.PosTag == "PROPN" && (e.Word == "ကကက်" || e.Word == "ကကက်ကျေးရွာအုပ်စု"));
+
+            var engHits = trie.SearchDictionary("Ka Ket");
+            Assert.Contains(engHits, e => e.PosTag == "PROPN" && (e.Word == "ကကက်" || e.Word == "ကကက်ကျေးရွာအုပ်စု"));
+
+            var yegyiHits = trie.SearchDictionary("Yegyi");
+            Assert.Contains(yegyiHits, e => e.PosTag == "PROPN" && e.Word.StartsWith("ရေကြည်", StringComparison.Ordinal));
+
+            var sharedVillageHits = trie.SearchDictionary("ရွာသစ်");
+            Assert.Contains(sharedVillageHits, e => e.PosTag == "PROPN" && e.UsageNote.Contains("MIMU v9.7"));
         }
     }
 }

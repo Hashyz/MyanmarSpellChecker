@@ -2804,9 +2804,15 @@ namespace MyanmarSpellChecker.AdminTools.Compiler
                 }
             }
 
-            // M1.7. Ingest Authoritative MOFA / GAD / MIMU / CLDR Geographic & Proper-Noun Gazetteer (Countries, World Cities, 330 Myanmar Townships, Landmarks)
+            // M1.7. Ingest Authoritative MOFA / GAD / MIMU v9.7 / CLDR Geographic & Proper-Noun Gazetteer (Countries, World Cities, All 91,144 MIMU v9.7 Places, Landmarks)
             int geoPropnAdded = 0;
             int geoPropnEnriched = 0;
+            var propnHomographSeen = new HashSet<string>(StringComparer.Ordinal);
+            for (int hi = 0; hi < homographEntries.Count; hi++)
+            {
+                if (homographEntries[hi].PosTag == "PROPN")
+                    propnHomographSeen.Add(homographEntries[hi].Word);
+            }
             string geoPropnTsvPath = Path.Combine(sourcesDir, "official", "mlc_geographic_and_proper_nouns.tsv");
             if (File.Exists(geoPropnTsvPath))
             {
@@ -2829,17 +2835,7 @@ namespace MyanmarSpellChecker.AdminTools.Compiler
                     {
                         if (existingGeo.IsOfficialThatpon)
                         {
-                            existingGeo.Frequency = Math.Max(existingGeo.Frequency, gFreq);
-                            bool hasPropnHomograph = false;
-                            for (int hi = 0; hi < homographEntries.Count; hi++)
-                            {
-                                if (homographEntries[hi].Word == w && homographEntries[hi].PosTag == "PROPN")
-                                {
-                                    hasPropnHomograph = true;
-                                    break;
-                                }
-                            }
-                            if (!hasPropnHomograph)
+                            if (propnHomographSeen.Add(w))
                             {
                                 homographEntries.Add(new EntryItem
                                 {
@@ -2847,7 +2843,7 @@ namespace MyanmarSpellChecker.AdminTools.Compiler
                                     MeaningCue = gCue,
                                     PosTag = "PROPN",
                                     UsageNote = gNote,
-                                    Frequency = Math.Max(existingGeo.Frequency, gFreq),
+                                    Frequency = gFreq,
                                     IsOfficialThatpon = false
                                 });
                                 geoPropnEnriched++;

@@ -263,7 +263,9 @@ namespace MyanmarSpellChecker.Core.Nlp
                     if (sp.Length > maxRem)
                         break;
                     allExactSpans.Add(sp);
-                    if (sp.WrongRule == null && sp.Entries != null && sp.Entries.Count > 0 && sp.Length <= 12)
+                    if (sp.WrongRule == null && sp.Entries != null && sp.Entries.Count > 0 && sp.Length <= 12 &&
+                        (!IsLowRankBareGazetteerEntriesOnly(sp.Entries) ||
+                         IsValidBareVillagePositionInClause(tokens, runStart, runEnd, i, sp.Length)))
                     {
                         mask |= (ushort)(1 << sp.Length);
                     }
@@ -562,6 +564,12 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                 if (len >= 2 && entries != null && entries.Count > 0)
                 {
+                    if (IsLowRankBareGazetteerEntriesOnly(entries) &&
+                        !IsValidBareVillagePositionInClause(tokens, runStart, runEnd, localOffset, len))
+                    {
+                        continue;
+                    }
+
                     int maxFreq = 0;
                     for (int eIdx = 0; eIdx < entries.Count; eIdx++)
                     {
@@ -1362,24 +1370,28 @@ namespace MyanmarSpellChecker.Core.Nlp
                 }
             }
 
-            // 26. Exact >=3-syllable Official/ProperNoun Super-Span Prefix Shield:
-            //     Never let a shorter L=2 WrongFormRule (e.g. 'ရေပုန်း -> ရေပုံး') chop off the prefix of a longer exact
-            //     Official/ProperNoun headword starting at the same offset (e.g. 'ရေပုန်းရပ်', 'ရေပုန်းရပ်ကွက်', 'ရေပုန်းနယ်မြေ')!
-            if (windowLen == 2)
+            // 26. Exact >=2-syllable Official/ProperNoun Super-Span Proper-Subspan Shield:
+            //     Never let a shorter L=1..3 WrongFormRule (e.g. 'ရေပုန်း -> ရေပုံး', 'ပန်းကုန်း -> ပန်းကုံး', 'အကို -> အစ်ကို', 'ပီး -> ပြီး')
+            //     chop up a strictly longer exact Official/ProperNoun headword covering [superStart .. superStart + superLen)!
+            if (windowLen <= 3)
             {
                 int runLen = runEnd - runStart;
-                int maxSuper = Math.Min(12, runLen - localOffset);
-                for (int superLen = 3; superLen <= maxSuper; superLen++)
+                for (int superStart = 0; superStart <= localOffset; superStart++)
                 {
-                    if (!HasExactSpan(exactMultiWordBits, localOffset, superLen))
-                        continue;
-                    string superNorm = ConcatNormalizedTokens(tokens, tokIdx, superLen);
-                    if (_trie.TryGetExactEntries(superNorm, out var sEntries) && sEntries != null)
+                    int minSuperLen = Math.Max(windowLen + 1, (localOffset + windowLen) - superStart);
+                    int maxSuper = Math.Min(12, runLen - superStart);
+                    for (int superLen = minSuperLen; superLen <= maxSuper; superLen++)
                     {
-                        for (int sIdx = 0; sIdx < sEntries.Count; sIdx++)
+                        if (!HasExactSpan(exactMultiWordBits, superStart, superLen))
+                            continue;
+                        string superNorm = ConcatNormalizedTokens(tokens, runStart + superStart, superLen);
+                        if (_trie.TryGetExactEntries(superNorm, out var sEntries) && sEntries != null)
                         {
-                            if (sEntries[sIdx].IsProperNoun || sEntries[sIdx].IsOfficialThatpon)
-                                return true;
+                            for (int sIdx = 0; sIdx < sEntries.Count; sIdx++)
+                            {
+                                if (sEntries[sIdx].IsProperNoun || sEntries[sIdx].IsOfficialThatpon)
+                                    return true;
+                            }
                         }
                     }
                 }
@@ -1860,7 +1872,8 @@ namespace MyanmarSpellChecker.Core.Nlp
                 }
             }
 
-            if (_trie.IsStandaloneWord(normSyl))
+            if (_trie.IsStandaloneWord(normSyl) &&
+                (runLen == 1 || !_trie.TryGetExactEntries(normSyl, out var sylExactEntries) || !IsLowRankBareGazetteerEntriesOnly(sylExactEntries)))
             {
                 ulong sylHash = MyanmarCompactLanguageModel.ComputeWordHash(normSyl);
                 MyanmarUposTag sylTag = MyanmarCompactLanguageModel.ResolveWordUposTag(normSyl, _trie);
@@ -3259,7 +3272,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                         continue;
                     if (mustPreserveLastSyl && (!e.IsOfficialThatpon || !e.Word.EndsWith(lastSyl, StringComparison.Ordinal)))
                         continue;
-                    if (windowLen == 2 && !e.IsOfficialThatpon && e.IsProperNoun && !followedByGeoClassifier)
+                    if ((windowLen == 2 || e.Frequency < 220) && !e.IsOfficialThatpon && e.IsProperNoun && !followedByGeoClassifier)
                         continue;
                     if (!e.IsOfficialThatpon && IsBiographyPersonEntry(e))
                         continue;

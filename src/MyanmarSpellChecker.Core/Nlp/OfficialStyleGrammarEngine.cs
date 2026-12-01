@@ -2816,10 +2816,28 @@ namespace MyanmarSpellChecker.Core.Nlp
                         }
 
                         // Check O(1) dictionary compound existence BEFORE breaking syllables!
-                        if (!trie.TryGetExactEntries(joinedNorm, out var jEntries) ||
-                            jEntries == null || jEntries.Count == 0 ||
-                            (!jEntries[0].IsOfficialThatpon && !jEntries[0].IsProperNoun) ||
-                            jEntries[0].Frequency < 20)
+                        DictionaryEntry? matchedCompound = null;
+                        if (trie.TryGetExactEntries(joinedNorm, out var jEntries) && jEntries != null && jEntries.Count > 0)
+                        {
+                            for (int je = 0; je < jEntries.Count; je++)
+                            {
+                                var cand = jEntries[je];
+                                if ((cand.IsOfficialThatpon || cand.IsProperNoun) &&
+                                    cand.Frequency >= 20 &&
+                                    (!cand.IsProperNoun || cand.IsOfficialThatpon || cand.Frequency >= 205))
+                                {
+                                    matchedCompound = cand;
+                                    break;
+                                }
+                            }
+                            if (matchedCompound == null && suffixVal.Length > 0 &&
+                                jEntries[0].IsOfficialThatpon &&
+                                trie.GetWordFrequency(joinedNorm + suffixVal) >= 200)
+                            {
+                                matchedCompound = jEntries[0];
+                            }
+                        }
+                        if (matchedCompound == null)
                         {
                             pairScanIdx = nextSlideIdx;
                             continue;
@@ -2839,12 +2857,12 @@ namespace MyanmarSpellChecker.Core.Nlp
                             continue;
                         }
 
-                        string cue = !string.IsNullOrWhiteSpace(jEntries[0].MeaningCue) ? jEntries[0].MeaningCue : "သတ်ပုံကျမ်းဝင် ပေါင်းစပ်ပုဒ်";
+                        string cue = !string.IsNullOrWhiteSpace(matchedCompound.MeaningCue) ? matchedCompound.MeaningCue : "သတ်ပုံကျမ်းဝင် ပေါင်းစပ်ပုဒ်";
                         AddGrammarOrSpellingIssue(
                             issues, tGrp.Index, tGrp.Length, tGrp.Value, joinedNorm,
                             ProofingIssueType.SpellingError,
                             $"စာလုံးအတွင်း နေရာလွတ် (Space) မှားခြားထားပါသည် — '{tGrp.Value}' အစား '{joinedNorm}' [{cue}] ဟု တစ်ဆက်တည်း ရေးသားရမည်။",
-                            cue, jEntries[0].PosTag, true);
+                            cue, matchedCompound.PosTag, true);
                         pairScanIdx = Math.Max(pairScanIdx + 1, m.Index + m.Length);
                     }
                 }

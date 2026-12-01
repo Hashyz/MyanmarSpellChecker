@@ -854,7 +854,7 @@ namespace MyanmarSpellChecker.Setup
             Directory.CreateDirectory(appDir);
             Directory.CreateDirectory(guideDir);
 
-            statusCallback?.Invoke("Extracting signed add-in binaries & 183,000+ entry offline dictionary...");
+            statusCallback?.Invoke("Extracting signed add-in binaries & 235,000+ entry offline dictionary...");
 
             bool usedOverride = !string.IsNullOrWhiteSpace(sourceOverrideDir) &&
                                 Directory.Exists(sourceOverrideDir) &&
@@ -1553,11 +1553,11 @@ namespace MyanmarSpellChecker.Setup
 
             _lblFeatures.Text = _isEnglish
                 ? "• Installs Word, Excel & PowerPoint COM Add-ins (64-bit & 32-bit Office 2016–365)\r\n" +
-                  "• Includes 183,000+ Official Thatpon, Bilingual EN-MM Dictionary & Encyclopedia\r\n" +
+                  "• Includes 235,000+ Official Thatpon, Full MIMU v9.7, Bilingual Dictionary & Encyclopedia\r\n" +
                   "• Linked with GitHub Releases ('\u2601 Check GitHub') + Offline USB File Updater\r\n" +
                   "• Includes Offline Interactive HTML & Printable A4 Word (.docx) User Guides"
                 : "• Word၊ Excel နှင့် PowerPoint (64-bit & 32-bit) သုံးမျိုးလုံး တစ်ပြိုင်နက် ထည့်သွင်းပေးသည်\r\n" +
-                  "• သတ်ပုံကျမ်း၊ အင်္ဂလိပ်-မြန်မာ အဘိဓာန်နှင့် စွယ်စုံဗဟုသုတ ၁၈၃,၀၀၀+ ပါဝင်သည်\r\n" +
+                  "• သတ်ပုံကျမ်း၊ MIMU v9.7 တစ်နိုင်ငံလုံး ဒေသအမည်၊ အဘိဓာန်နှင့် ဗဟုသုတ ၂၃၅,၀၀၀+ ပါဝင်သည်\r\n" +
                   "• GitHub မှ ဗားရှင်းအသစ် တိုက်ရိုက်စစ်၍ အဆင့်မြှင့်နိုင်သလို USB ဖိုင်မှလည်း တင်နိုင်သည်\r\n" +
                   "• Offline HTML လမ်းညွှန်နှင့် ပရင့်ထုတ်နိုင်သော A4 Word (.docx) စာအုပ် ပါဝင်သည်";
 

@@ -76,7 +76,7 @@ This project is open-source software licensed under the **[GNU General Public Li
 
 ---
 
-### 4. Offline 183,038-Entry Bilingual Dictionary, Official Toolkit & Live Myanmar UI (`အဘိဓာန်၊ ရုံးစာကိရိယာ နှင့် မြန်မာဘာသာ UI`)
+### 4. Offline 235,928-Entry Bilingual Dictionary, Official Toolkit & Live Myanmar UI (`အဘိဓာန်၊ ရုံးစာကိရိယာ နှင့် မြန်မာဘာသာ UI`)
 | Bilingual EN ⇄ MM Dictionary & Encyclopedia (`Figure 6`) | Official Writing Toolkit & ISO A4 Audit (`Figure 7`) |
 | :--- | :--- |
 | ![Figure 6 — Offline Bilingual Dictionary & Encyclopedia](./docs/images/fig06-bilingual-dictionary-and-encyclopedia.png) | ![Figure 7 — Official Writing Toolkit & A4 Audit Report](./docs/images/fig07-official-writing-toolkit.png) |
@@ -149,11 +149,11 @@ This project is open-source software licensed under the **[GNU General Public Li
 
 #### C. Using the 4-Tab Custom Task Pane in Word
 1. **`စာစစ်` (Proofing Tab):** Filter issues by **All (`အားလုံး`)**, **Spelling (`သတ်ပုံ`)**, **Grammar (`သဒ္ဒါ`)**, or **Context (`အနက်`)**, step through issues with **`↑` / `↓`**, and read deep Burmese linguistic & Pali etymological explanations on every card.
-2. **`အဘိဓာန်` (Bilingual Dictionary, Phonetics & Encyclopedia Tab):** Instant offline search across **181,400+ entries**:
-   - **Bilingual English ⇄ Myanmar (`57,064` English Headwords & Idioms + `9,790+` Enriched Myanmar-to-English Headwords):** Search in English (`"abandon"`, `"negotiate"`), Myanmar (`"သတ်ပုံ"`), **Romanized Burmese** (`"mingalaba"`, `"thatpon"`, `"kyaukse"`), or pasted **Zawgyi** (auto-converted to Unicode on the fly).
+2. **`အဘိဓာန်` (Bilingual Dictionary, Phonetics & Encyclopedia Tab):** Instant offline search across **235,900+ entries**:
+   - **Bilingual English ⇄ Myanmar (`57,543` English Headwords & Idioms + `9,790+` Enriched Myanmar-to-English Headwords):** Search in English (`"abandon"`, `"negotiate"`), Myanmar (`"သတ်ပုံ"`), **Romanized Burmese** (`"mingalaba"`, `"thatpon"`, `"kyaukse"`), **MIMU v9.7 Pcodes** (`"MMR005026049"`), or pasted **Zawgyi** (auto-converted to Unicode on the fly).
    - **Dual Spoken Pronunciation + Offline English Audio (`▶ EN`):** Displays Burmese spoken sandhi + easy Romanization (`သပ်-ပုံ • that-pon`, IPA tooltip `[θaʔ.bòʊɴ]`) and zero-dependency offline Windows SAPI English TTS playback.
    - **Numbered Multi-Sense Cards, Corpus Collocations (`▸`) & Shared Bookmarks (`★ Saved`):** Clean `1.`, `2.` sense formatting, real-world corpus collocation explorer backed by `110,000` bigrams, `← Back` / `Next →` lookup history, and `★ Saved` bookmarks live-synced across Word & Excel.
-   - Filter by **`သတ်ပုံကျမ်း`**, **`အဘိဓာန်`**, **`ဗဟုသုတ` (25,000+ Encyclopedia articles)**, **`နယ်ပယ်သုံး` (Geology `ဘူမိဗေဒ`, Public Administration & Civil Service, Universities & Research, Legal, Finance, Medical, Pali, IT)**, **`ဒေသ/အမည်` (9,200+ MIMU v9.7 / GAD Districts, 330+ Townships, Towns, Wards & Village Tracts)**, and **`စကားပုံ` (Proverbs)**.
+   - Filter by **`သတ်ပုံကျမ်း`**, **`အဘိဓာန်`**, **`ဗဟုသုတ` (25,000+ Encyclopedia articles)**, **`နယ်ပယ်သုံး` (Geology `ဘူမိဗေဒ`, Public Administration & Civil Service, Universities & Research, Legal, Finance, Medical, Pali, IT)**, **`ဒေသ/အမည်` (Complete 91,144-row MIMU v9.7 Countrywide Gazetteer — 59,778 consolidated PROPN headwords across all States/Regions, SAZs, Districts, Townships, Towns, Wards, Village Tracts & Villages)**, and **`စကားပုံ` (Proverbs)**.
 3. **`ရုံးစာကိရိယာ` (Official Writing Toolkit Tab):**
    - **Legacy Font Converter (`WinInnwa/Zawgyi ➔ Pyidaungsu`):** Converts legacy fonts across the document or selection without breaking English text, tables, or bold/italic formatting.
    - **Smart Numeral Converter (`0-9 ➔ ၀-၉`):** Converts digits to Myanmar numerals while preserving `ISO-9001`, `COVID-19`, `A4`, `5G`, URLs, and emails.
@@ -214,10 +214,10 @@ The Excel Add-in provides **100% Non-Destructive Screen-Only Wavy Underlines, Wo
 
 ## 1. Architecture & Technical Highlights
 
-- **183,038 Compiled Lexicon & Reference Entries (`96,276` Unique Active Headwords + `57,064` Lazy Bilingual `EN ⇄ MM` Entries + `25,001` Encyclopedia Articles + `1,929` Proverbs), `1,747` Orthography Rules, `712` Contextual Rules + `109,880` Empirical & Statutory Bigrams:**
+- **235,928 Compiled Lexicon & Reference Entries (`147,673` Unique Active Headwords + `57,543` Lazy Bilingual `EN ⇄ MM` Entries + `25,001` Encyclopedia Articles + `2,172` Proverbs), `1,766` Orthography Rules, `1,369` Contextual Rules + `109,880` Empirical & Statutory Bigrams:**
   - Complete 462-page Official **မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း** (Part 1 + Part 2 `ခွဲထား` + Preface `တ / တစ်` + Arrow Rules).
-  - Authoritative **မြန်မာအဘိဓာန်** definitions, dual Burmese spoken + IPA pronunciations (`myG2P` + sandhi G2P), numeral classifiers, etymologies, synonyms, antonyms, and **57,064 orthography-sanitized English ⇄ Myanmar bilingual entries** (aggregated from GPLv3 Ornagai, CC BY-SA Wiktionary, and Public Domain U Hoke Sein / Judson sources).
-  - **25,001 Offline Myanmar Encyclopedia (`စွယ်စုံဗဟုသုတကျမ်း`)** articles, **MLIS/MOI Union Statutory Laws & By-Laws**, **U Hoke Sein Pali-Myanmar** cognates, classical proverbs (`စကားပုံ` / `ဆိုရိုးစကား`), and **9,221 MIMU v9.7 / GAD / MOFA Multi-Tier Gazetteer** proper nouns (global countries/cities + all Myanmar States/Regions, expanded 2022–2026 Districts, Townships, Towns, Named Urban Wards, and Verified Village Tracts with Pcode metadata).
+  - Authoritative **မြန်မာအဘိဓာန်** definitions, dual Burmese spoken + IPA pronunciations (`myG2P` + sandhi G2P), numeral classifiers, etymologies, synonyms, antonyms, and **57,543 orthography-sanitized English ⇄ Myanmar bilingual entries** (aggregated from GPLv3 Ornagai, CC BY-SA Wiktionary, and Public Domain U Hoke Sein / Judson sources).
+  - **25,001 Offline Myanmar Encyclopedia (`စွယ်စုံဗဟုသုတကျမ်း`)** articles, **MLIS/MOI Union Statutory Laws & By-Laws**, **U Hoke Sein Pali-Myanmar** cognates, classical proverbs (`စကားပုံ` / `ဆိုရိုးစကား`), and **59,778 MIMU v9.7 Countrywide / GAD / MOFA Multi-Tier Gazetteer** proper nouns distilled from **all 8 sheets (`91,144` rows)** of MIMU v9.7 (global countries/cities + 100% of Myanmar States/Regions, SAZs, Districts, Townships, Towns, Urban Wards, Village Tracts, and Villages with English names & `MMR...` Pcode search).
   - **8 Specialized Domains:** **Geology & Earth Sciences (`ဘူမိဗေဒနှင့် မြေကမ္ဘာသိပ္ပံ` — Kyaukse University & DGSE/MONREC)**, **Public Administration & Civil Service (`ပြည်သူ့အုပ်ချုပ်ရေးနှင့် နိုင်ငံ့ဝန်ထမ်းရေးရာ` — 28 Union Ministries, Directorates, UCSB Ranks & Procurement)**, **Higher Education & Universities (`အဆင့်မြင့်ပညာရေးနှင့် တက္ကသိုလ်များ`)**, Legal & Judicial, Banking/Tax/Finance, Medical & Health, Pali & Religious Affairs, and IT/Cybersecurity + Global Currencies & Scientific Units.
 - **High-Throughput & Low-Memory Architecture:**
   - **Streaming Binary Trie + Lazy Bilingual & Encyclopedia Hydration:** ~`85 MB` managed heap (`~120 MB` steady-state RAM) with `~1.0 s` cold encrypted database load (`15.17 MB` `mlc_thatpon.db`) across `96,276` unique active headwords, `83,994` lazy-hydrated bilingual/encyclopedia/proverb reference entries, and `109,880` word bigrams.

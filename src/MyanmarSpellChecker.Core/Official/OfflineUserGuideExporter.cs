@@ -348,7 +348,7 @@ namespace MyanmarSpellChecker.Core.Official
                 new[] { "Proofing (စာစစ်)", "Clear Marks (မျဉ်းရှင်းမည်)", "Word, Excel, PPT", "Hides all temporary proofing underlines and suppresses stray Word English red squiggles on Burmese words. (စစ်ဆေးရေးမျဉ်းများကို ချက်ချင်းဖယ်ရှားပေးသည်။)" },
                 new[] { "Proofing (စာစစ်)", "Category Filters & ↑ / ↓ Stepper", "Word, Excel, PPT", "Filters cards by All, Spelling (သတ်ပုံ), Grammar (သဒ္ဒါ), or Context (အနက်) and jumps issue-by-issue. (အမှားအမျိုးအစားအလိုက် ခွဲထုတ်ကြည့်ရှုနိုင်သည်။)" },
                 new[] { "Proofing (စာစစ်)", "≡ Report ▾ (5-Format Quality Audit Exporter)", "Word, Excel, PPT", "Exports Printable A4 Word (.docx), Multi-Sheet Excel (.xlsx), Executive PPT (.pptx), CSV, or HTML/PDF report. (A4 ပုံနှိပ်အသင့် အစီရင်ခံစာ ၅ မျိုး ထုတ်ပေးသည်။)" },
-                new[] { "Dictionary (အဘိဓာန်)", "183,038-Entry Bilingual EN ⇄ MM Search", "Word, Excel, PPT", "Instant offline lookup by Myanmar, English, Romanized Burmese ('mingalaba', 'kyaukse'), or Zawgyi. (မြန်မာ၊ အင်္ဂလိပ်၊ ရိုမန်အသံထွက် တို့ဖြင့် ရှာနိုင်သည်။)" },
+                new[] { "Dictionary (အဘိဓာန်)", "235,928-Entry Bilingual EN ⇄ MM & Pcode Search", "Word, Excel, PPT", "Instant offline lookup by Myanmar, English, MIMU Pcode ('MMR...'), Romanized Burmese ('mingalaba', 'kyaukse'), or Zawgyi. (မြန်မာ၊ အင်္ဂလိပ်၊ MIMU Pcode၊ ရိုမန်အသံထွက် တို့ဖြင့် ရှာနိုင်သည်။)" },
                 new[] { "Dictionary (အဘိဓာန်)", "Dual Spoken Sandhi + IPA & ▶ EN Audio TTS", "Word, Excel, PPT", "Shows natural Burmese spoken pronunciation + IPA and speaks English headwords aloud offline. (မြန်မာအသံထွက်နှင့် အင်္ဂလိပ် အသံထွက် ▶ EN နားထောင်နိုင်သည်။)" },
                 new[] { "Dictionary (အဘိဓာန်)", "25,001 Encyclopedia, 1,929 Proverbs & 8 Domains", "Word, Excel, PPT", "Filter by သတ်ပုံကျမ်း, အဘိဓာန်, ဗဟုသုတ Encyclopedia, 8 Domains (Geology ဘူမိဗေဒ, Legal, Medical...), Gazetteer & Proverbs. (စွယ်စုံကျမ်း၊ စကားပုံနှင့် နယ်ပယ် ၈ ခု ပါဝင်သည်။)" },
                 new[] { "Dictionary (အဘိဓာန်)", "Corpus Collocations (▸), Synonyms & ★ Bookmarks", "Word, Excel, PPT", "Displays real-world word pairings from 109,880 bigrams and syncs ★ Saved words across Office. (တွဲသုံးလေ့ရှိသော စကားလုံးများနှင့် ★ မှတ်သားချက်များ ပါဝင်သည်။)" },
@@ -519,14 +519,14 @@ namespace MyanmarSpellChecker.Core.Official
                 Number = "05",
                 TitleEn = "Offline Bilingual Dictionary (EN ⇄ MM), Audio & 25,001 Encyclopedia",
                 TitleMm = "အော့ဖ်လိုင်း အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန်၊ အသံထွက်နှင့် စွယ်စုံဗဟုသုတကျမ်း",
-                SummaryEn = "Search 96,276 official Burmese headwords, 57,064 English-Myanmar entries, 25,001 Encyclopedia articles, 1,929 Proverbs, 9,221 Gazetteer places, and 8 Specialized Domains with zero internet.",
-                SummaryMm = "အင်တာနက်လုံးဝမလိုဘဲ သတ်ပုံကျမ်း (၉၆,၂၇၆ ပုဒ်)၊ အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန် (၅၇,၀၆၄ ပုဒ်)၊ စွယ်စုံဗဟုသုတ (၂၅,၀၀၁ ပုဒ်)၊ စကားပုံ (၁,၉၂၉ ပုဒ်) နှင့် ပညာရပ်နယ်ပယ် (၈) ခုကို ရှာဖွေနိုင်ပါသည်။"
+                SummaryEn = "Search 147,673 official Burmese & MIMU v9.7 headwords, 57,543 English-Myanmar entries, 25,001 Encyclopedia articles, 2,172 Proverbs, all 91,144 MIMU v9.7 Gazetteer places, and 8 Specialized Domains with zero internet.",
+                SummaryMm = "အင်တာနက်လုံးဝမလိုဘဲ သတ်ပုံကျမ်းနှင့် MIMU v9.7 တစ်နိုင်ငံလုံး ဒေသအမည် (၁၄၇,၆၇၃ ပုဒ်)၊ အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန် (၅၇,၅၄၃ ပုဒ်)၊ စွယ်စုံဗဟုသုတ (၂၅,၀၀၁ ပုဒ်)၊ စကားပုံ (၂,၁၇၂ ပုဒ်) နှင့် ပညာရပ်နယ်ပယ် (၈) ခုကို ရှာဖွေနိုင်ပါသည်။"
             };
             var fig6 = new GuideFigure
             {
                 FigureIndex = 6,
                 ImageFileName = "fig06-bilingual-dictionary-and-encyclopedia.png",
-                TitleEn = "183,038-Entry Bilingual EN ⇄ MM Dictionary, Spoken Pronunciation & Encyclopedia Tab",
+                TitleEn = "235,928-Entry Bilingual EN ⇄ MM Dictionary, Full MIMU v9.7 Gazetteer & Encyclopedia Tab",
                 TitleMm = "အင်္ဂလိပ် ⇄ မြန်မာ အဘိဓာန်၊ အသံထွက် (▶ EN) နှင့် စွယ်စုံဗဟုသုတ ရှာဖွေရေးတက်ဘ်",
                 CaptionEn = "Type Burmese, English, Romanized Burmese ('thatpon', 'kyaukse'), or Zawgyi to view official orthography, numbered senses, spoken sandhi/IPA, audio TTS, and corpus collocations.",
                 CaptionMm = "မြန်မာ၊ အင်္ဂလိပ်၊ ရိုမန်အသံထွက် သို့မဟုတ် ဇော်ဂျီဖြင့် ရိုက်ရှာရုံဖြင့် သတ်ပုံအမှန်၊ အသံထွက်၊ အဓိပ္ပာယ်နှင့် တွဲသုံးစကားလုံးများကို ချက်ချင်းဖော်ပြပေးပုံ။"
@@ -649,7 +649,7 @@ namespace MyanmarSpellChecker.Core.Official
             };
             fig8.Callouts.Add(new GuideCallout { Number = 1, LabelEn = "100% Live Myanmar UI Mode (က/A မြန်မာ)", ExplainEn = "Every tab, button, tooltip, and status message switches immediately between English and Myanmar with zero Office restart.", LabelMm = "၁၀၀% မြန်မာဘာသာ စနစ်မျက်နှာပြင်", ExplainMm = "တက်ဘ်၊ ခလုတ်နှင့် ရှင်းလင်းချက်အားလုံးကို မြန်မာဘာသာဖြင့် တိုက်ရိုက်ပြောင်းလဲ သုံးစွဲနိုင်သည်။" });
             fig8.Callouts.Add(new GuideCallout { Number = 2, LabelEn = "Shared Custom Dictionary (မှတ်သားစာ)", ExplainEn = "Add personal names, university departments, or ministry acronyms once — instantly recognized across Word, Excel & PowerPoint.", LabelMm = "Word • Excel • PPT ဘုံသုံး ကိုယ်ပိုင်အဘိဓာန်", ExplainMm = "လူအမည်၊ ဌာနအမည်များကို တစ်ကြိမ်ထည့်သွင်းရုံဖြင့် Office သုံးမျိုးလုံးတွင် တစ်ပြိုင်နက် သိရှိမှတ်သားပေးသည်။" });
-            fig8.Callouts.Add(new GuideCallout { Number = 3, LabelEn = "100% Free Offline Open-Source Status", ExplainEn = "Confirms all 183,038 lexicon & encyclopedia entries are active offline with no .lic activation key required.", LabelMm = "လိုင်စင်ဖိုင်မလိုသော ၁၀၀% အခမဲ့ အော့ဖ်လိုင်းစနစ်", ExplainMm = "အင်တာနက်နှင့် .lic လိုင်စင်ဖိုင် လုံးဝမလိုဘဲ ဝေါဟာရ ၁၈၃,၀၃၈ ပုဒ်လုံး အသင့်အလုပ်လုပ်နေကြောင်း ပြသပေးသည်။" });
+            fig8.Callouts.Add(new GuideCallout { Number = 3, LabelEn = "100% Free Offline Open-Source Status", ExplainEn = "Confirms all 235,928 lexicon, MIMU v9.7 Gazetteer & encyclopedia entries are active offline with no .lic activation key required.", LabelMm = "လိုင်စင်ဖိုင်မလိုသော ၁၀၀% အခမဲ့ အော့ဖ်လိုင်းစနစ်", ExplainMm = "အင်တာနက်နှင့် .lic လိုင်စင်ဖိုင် လုံးဝမလိုဘဲ ဝေါဟာရ ၂၃၅,၉၂၈ ပုဒ်လုံး အသင့်အလုပ်လုပ်နေကြောင်း ပြသပေးသည်။" });
             fig8.Callouts.Add(new GuideCallout { Number = 4, LabelEn = "Author Attribution & Offline Guide Launchers", ExplainEn = "Preserves GPLv3 Section 7(b) credits (Htet Yar Zar — Kyaukse University) and opens the HTML or A4 Word User Guide offline.", LabelMm = "ဖန်တီးသူ ဂုဏ်ပြုမှတ်တမ်းနှင့် လမ်းညွှန်စာအုပ် ခလုတ်များ", ExplainMm = "ဖန်တီးသူ ထက်ရာဇာ (ကျောက်ဆည်တက္ကသိုလ်) မှတ်တမ်းနှင့် HTML / Word A4 လမ်းညွှန်စာအုပ် အမြန်ဖွင့်ခလုတ်များ ပါဝင်သည်။" });
             ch8.Figures.Add(fig8);
 
@@ -711,7 +711,7 @@ namespace MyanmarSpellChecker.Core.Official
             sb.AppendLine("> **100% Offline Unified 3-in-1 Microsoft Office Suite** (`Word + Excel + PowerPoint`, `.NET Framework 4.8`)  ");
             sb.AppendLine("> **Author:** **Htet Yar Zar (ထက်ရာဇာ)** — Department of Geology, Kyaukse University, Kyaukse, Myanmar  ");
             sb.AppendLine("> **Special Dedication:** **U Moe Kyaw Thu (ဦးမိုးကျော်သူ)** • **Collaborators:** **Hein Htet Zaw (ဟိန်းထက်ဇော်)** & **Thu Reain Khant (သူရိန်ခန့်)**  ");
-            sb.AppendLine("> **License:** GNU GPL v3.0 + Mandatory Section 7(b) Attribution (`183,038` Compiled Entries • Zero Internet Calls)");
+            sb.AppendLine("> **License:** GNU GPL v3.0 + Mandatory Section 7(b) Attribution (`235,928` Compiled Entries • Zero Internet Calls)");
             sb.AppendLine();
             sb.AppendLine("## Table of Contents / မာတိကာ");
             foreach (var ch in chapters)
@@ -980,7 +980,7 @@ footer.credits {
       <h2 style=""margin:0 0 6px 0;color:#0F3D8A;"">Unified 3-in-1 Offline Myanmar Office Proofing, Dictionary &amp; Official Toolkit</h2>
       <div class=""lang-mm"" style=""font-weight:600;color:#2E4057;"">Microsoft Word၊ Excel နှင့် PowerPoint သုံးမျိုးလုံးအတွက် ၁၀၀% အော့ဖ်လိုင်း မြန်မာစာလုံးပေါင်း၊ သဒ္ဒါ၊ အဘိဓာန်နှင့် ရုံးစာကိရိယာ</div>
       <div class=""kpi-grid"">
-        <div class=""kpi""><strong>183,038 Entries</strong><span>96,276 Headwords + 57,064 EN⇄MM + 25,001 Encyclopedia</span></div>
+        <div class=""kpi""><strong>235,928 Entries</strong><span>147,673 Headwords + Full MIMU v9.7 + 57,543 EN⇄MM</span></div>
         <div class=""kpi""><strong>Word • Excel • PPT</strong><span>Unified Ribbon + Review Tab + 4-Tab Task Pane</span></div>
         <div class=""kpi""><strong>8 Visual Walkthroughs</strong><span>Annotated Real-UI Screenshots + Numbered Callout Captions</span></div>
         <div class=""kpi""><strong>100% Offline &amp; Safe</strong><span>Zero Internet • Formula-Safe • Slide-Show F5 Safe</span></div>
@@ -1295,7 +1295,7 @@ document.addEventListener('keydown', function(e) {
             sb.Append("<w:tcMar><w:top w:w=\"180\" w:type=\"dxa\"/><w:bottom w:w=\"180\" w:type=\"dxa\"/><w:left w:w=\"220\" w:type=\"dxa\"/><w:right w:w=\"220\" w:type=\"dxa\"/></w:tcMar></w:tcPr>");
             AppendDocxParagraph(sb, "Myanmar Spell Checker — Illustrated User Guide & Tool Handbook", "0F3D8A", 28, bold: true, spaceAfter: 60);
             AppendDocxParagraph(sb, "မြန်မာစာ စာလုံးပေါင်းစစ်ဆေးရေး — ပုံနှင့်တကွ အသုံးပြုပုံလမ်းညွှန်အပြည့်အစုံ (Microsoft Word • Excel • PowerPoint)", "185ABC", 22, bold: true, spaceAfter: 80);
-            AppendDocxParagraph(sb, "100% Offline 3-in-1 Office Suite • 183,038 Lexicon, Bilingual EN⇄MM & Encyclopedia Entries • Annotated Visual Edition", "334155", 18, bold: false, spaceAfter: 40);
+            AppendDocxParagraph(sb, "100% Offline 3-in-1 Office Suite • 235,928 Lexicon, Full MIMU v9.7, Bilingual EN⇄MM & Encyclopedia Entries • Annotated Visual Edition", "334155", 18, bold: false, spaceAfter: 40);
             AppendDocxParagraph(sb, "Author: Htet Yar Zar (ထက်ရာဇာ), Department of Geology, Kyaukse University • Dedication: U Moe Kyaw Thu (ဦးမိုးကျော်သူ) • Collaborators: Hein Htet Zaw & Thu Reain Khant", "475569", 17, bold: false, spaceAfter: 0);
             sb.Append("</w:tc></w:tr></w:tbl>");
 

@@ -613,12 +613,17 @@ namespace MyanmarSpellChecker.Core.Nlp
             if (!duplicateExact)
             {
                 // Propagate max frequency across homograph entries of the same word
+                // (Never let a non-Official PROPN place-name homograph inflate a general lexical headword's prose frequency!)
                 if (exactList.Count > 0)
                 {
-                    int maxFreq = Math.Max(entry.Frequency, exactList[0].Frequency);
-                    entry.Frequency = maxFreq;
-                    for (int i = 0; i < exactList.Count; i++)
-                        exactList[i].Frequency = maxFreq;
+                    bool incomingNonOfficialPropn = entry.IsProperNoun && !entry.IsOfficialThatpon && !exactList[0].IsProperNoun;
+                    if (!incomingNonOfficialPropn)
+                    {
+                        int maxFreq = Math.Max(entry.Frequency, exactList[0].Frequency);
+                        entry.Frequency = maxFreq;
+                        for (int i = 0; i < exactList.Count; i++)
+                            exactList[i].Frequency = maxFreq;
+                    }
                 }
                 exactList.Add(entry);
             }
@@ -2471,7 +2476,7 @@ namespace MyanmarSpellChecker.Core.Nlp
             if (string.Equals(enField, queryNorm, StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            string[] senses = enField.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] senses = enField.Split(new[] { ';', ',', '/' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < senses.Length; i++)
             {
                 string s = senses[i].Trim();
@@ -2481,7 +2486,9 @@ namespace MyanmarSpellChecker.Core.Nlp
                 if (s.StartsWith("to ", StringComparison.OrdinalIgnoreCase) && s.Length > 3)
                     s = s.Substring(3).Trim();
 
-                if (string.Equals(s, queryNorm, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(s, queryNorm, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s, queryNorm + " Village Tract", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s, queryNorm + " Ward", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 
@@ -2783,6 +2790,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                             (!string.IsNullOrEmpty(e.UsageNote) &&
                              (e.UsageNote.IndexOf(parenToken, StringComparison.OrdinalIgnoreCase) >= 0 ||
                               e.UsageNote.IndexOf(parenSlashToken, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              e.UsageNote.IndexOf("Pcode: " + norm, StringComparison.OrdinalIgnoreCase) >= 0 ||
                               e.UsageNote.IndexOf(iso2Token, StringComparison.OrdinalIgnoreCase) >= 0 ||
                               e.UsageNote.IndexOf(iso3Token, StringComparison.OrdinalIgnoreCase) >= 0));
                         if (isExactCodeOrToken)

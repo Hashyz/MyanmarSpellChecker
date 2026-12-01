@@ -823,11 +823,13 @@ namespace MyanmarSpellChecker.Core.Nlp
             {
                 if (entry.Word == normalized) continue;
                 if (!isBareInitialismQuery && IsNrcTownshipInitialismEntry(entry)) continue;
+                if (entry.IsProperNoun && !entry.IsOfficialThatpon && spanSyllables.Count == 1 && entry.SyllableCount > 1) continue;
                 double dist = ComputeWeightedMyanmarDistancePreEncoded(
                     lookalikeFixed, spanSyllables, queryCompact, qLen, qDelCosts, qPresentMask, qReqMasks, qReqCount, entry.Word, strictHomoCap);
                 if (dist > strictHomoCap) continue;
-                double freqBonus = Math.Min(8.5, Math.Log10(entry.Frequency + 1) * 2.5);
-                double thatponBonus = entry.IsOfficialThatpon ? 1.5 : 0.0;
+                bool isLowBarePropn = entry.IsProperNoun && !entry.IsOfficialThatpon && entry.Frequency < 220;
+                double freqBonus = isLowBarePropn ? 0.0 : Math.Min(8.5, Math.Log10(entry.Frequency + 1) * 2.5);
+                double thatponBonus = entry.IsOfficialThatpon ? 1.5 : (isLowBarePropn ? -3.0 : 0.0);
                 double cueBonus = string.IsNullOrWhiteSpace(entry.MeaningCue) ? 0.0 : 0.8;
                 double sameOnsetBonus = (dist <= 0.30 && lookalikeFixed[0] == entry.Word[0]) ? 3.2 : 0.0;
                 double score = Math.Max(80.0, 96.0 - dist * 6.5 + freqBonus + thatponBonus + cueBonus + sameOnsetBonus);
@@ -839,11 +841,13 @@ namespace MyanmarSpellChecker.Core.Nlp
             {
                 if (entry.Word == normalized) continue;
                 if (!isBareInitialismQuery && IsNrcTownshipInitialismEntry(entry)) continue;
+                if (entry.IsProperNoun && !entry.IsOfficialThatpon && spanSyllables.Count == 1 && entry.SyllableCount > 1) continue;
                 double dist = ComputeWeightedMyanmarDistancePreEncoded(
                     lookalikeFixed, spanSyllables, queryCompact, qLen, qDelCosts, qPresentMask, qReqMasks, qReqCount, entry.Word, phoneticHomoCap);
                 if (dist > phoneticHomoCap) continue;
-                double freqBonus = Math.Min(8.5, Math.Log10(entry.Frequency + 1) * 2.5);
-                double thatponBonus = entry.IsOfficialThatpon ? 1.2 : 0.0;
+                bool isLowBarePropn = entry.IsProperNoun && !entry.IsOfficialThatpon && entry.Frequency < 220;
+                double freqBonus = isLowBarePropn ? 0.0 : Math.Min(8.5, Math.Log10(entry.Frequency + 1) * 2.5);
+                double thatponBonus = entry.IsOfficialThatpon ? 1.2 : (isLowBarePropn ? -3.0 : 0.0);
                 double cueBonus = string.IsNullOrWhiteSpace(entry.MeaningCue) ? 0.0 : 0.6;
                 double score = Math.Max(74.0, 92.5 - dist * 7.0 + freqBonus + thatponBonus + cueBonus);
                 AddOrUpdateEnrichedCandidate(results, rawTrimmed, entry.Word, score);
@@ -859,6 +863,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                 foreach (var entry in anchorPool.Values)
                 {
                     if (!isBareInitialismQuery && IsNrcTownshipInitialismEntry(entry)) continue;
+                    if (entry.IsProperNoun && !entry.IsOfficialThatpon && entry.Frequency < 220) continue;
                     double dist = ComputeWeightedMyanmarDistancePreEncoded(
                         lookalikeFixed, spanSyllables, queryCompact, qLen, qDelCosts, qPresentMask, qReqMasks, qReqCount, entry.Word, anchorCap);
                     if (dist <= anchorCap)
@@ -992,6 +997,13 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                         var entry = entriesArr[idx];
                         if (!isBareInitialismQuery && IsNrcTownshipInitialismEntry(entry)) continue;
+                        if (entry.IsProperNoun && !entry.IsOfficialThatpon &&
+                            entry.Frequency < 310 &&
+                            !string.IsNullOrEmpty(entry.UsageNote) &&
+                            entry.UsageNote.IndexOf("MIMU", StringComparison.Ordinal) >= 0)
+                        {
+                            continue;
+                        }
                         string w = entry.Word;
                         if (w == normalized) continue;
 

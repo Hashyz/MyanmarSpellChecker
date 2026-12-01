@@ -52,6 +52,7 @@ namespace MyanmarSpellChecker.Core.Nlp
             public bool[] InsideKnownWord = new bool[128];
             public bool[] PersonNameMask = new bool[128];
             public readonly List<(int Start, int End)> OfficialSpans = new List<(int Start, int End)>(16);
+            public readonly List<(int Start, int End)> ProperSubspanShieldSpans = new List<(int Start, int End)>(16);
             public readonly List<(int Start, int End)> ExactMultiWordSpans = new List<(int Start, int End)>(16);
 
             public ViterbiBeamSlot[] BeamTable = new ViterbiBeamSlot[64 * ViterbiBeamWidth];
@@ -291,6 +292,14 @@ namespace MyanmarSpellChecker.Core.Nlp
         // 100% Ghost Pali Pat-Sint Alphabetical Index Tabs in Part 1 of 462-Page သတ်ပုံကျမ်း (never appear as unstacked words in Burmese)
         private static readonly HashSet<string> PureGhostPatSintTabs = CreateNormalizedSet(
             "သောပ်", "ဖဂ်", "သဉ်", "မဉ်", "သိက်", "သိဒ်", "ပိသ်", "ကုမ်", "ဆဒ်", "သဒ်", "ဝသ်"
+        );
+
+        // Official MIMU v9.7 place stems that coincide with bare သတ်ပုံကျမ်း WrongForms (accepted before ကျေးရွာ/ရပ်ကွက်/မြို့နယ် suffixes, while bare prose checks stay active)
+        internal static readonly HashSet<string> MimuV97OfficialPlaceHomographs = CreateNormalizedSet(
+            "ကင်ဆား", "ကုက္ကိုလ်", "ကုလားကာ", "ကျေးစီ", "ခရင်း", "ဂျင်းစိမ်း", "ဂွေးတောက်ပင်",
+            "စကားပင်", "စပယ်ပင်", "ဆိတ်ကူး", "တောင်ပြုံး", "နမ့်ပါတယ်", "ပန်းရံ", "ပုလင်", "ဖုရား",
+            "ဘော့လုံး", "မရမ်းပင်", "မိုင်းပျင်း", "မုံညှင်း", "မုဌော", "ရေပုန်း",
+            "လိန်ပင်", "ဝင်္ဂဘာ", "သံကုတင်", "သစ်ပုတ်ပင်", "ဟိုပုန်း", "အိမ်ယာ", "အံ့ဘွယ်"
         );
 
         // Forensically verified 462-Page သတ်ပုံကျမ်း bound-only section headers & ghost pat-sint tabs mapped to their dominant standalone homophones
@@ -1154,6 +1163,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                 List<SyllableToken> tokens = MyanmarSyllableBreaker.Tokenize(nlpText);
                 PrecomputeTokenTrieSpans(nlpText, tokens, ws);
                 var officialHeadwordSpans = ws.OfficialSpans;
+                var properSubspanShieldSpans = ws.ProperSubspanShieldSpans;
                 var exactLexiconMultiWordSpans = ws.ExactMultiWordSpans;
                 bool[] personNameProtected;
                 if (tokens.Count == 0)
@@ -1225,6 +1235,14 @@ namespace MyanmarSpellChecker.Core.Nlp
                         if (!allowTaitClassifierAgreement)
                             continue;
                     }
+                    else if (gi.OriginalText != "ကနီ" &&
+                             (string.IsNullOrEmpty(gi.AuthoritativeSource) ||
+                              (gi.AuthoritativeSource.IndexOf("သာသနာရေး", StringComparison.Ordinal) < 0 &&
+                               gi.AuthoritativeSource.IndexOf("အဆက်တွဲဝိဘတ်", StringComparison.Ordinal) < 0)) &&
+                             ViolatesOfficialHeadwordProperSubspan(gi, properSubspanShieldSpans))
+                    {
+                        continue;
+                    }
 
                     // In FormalOfficial (Government) mode, never let colloquial-to-literary particle rules ('တယ်->သည်', 'မယ်->မည်', 'နဲ့->နှင့်', 'တွေ->များ')
                     // slice inside an exact multi-syllable dictionary compound (e.g. 'ဒစ်ဂျစ်တယ်', 'ဟိုတယ်', 'ပေါ်တယ်', 'ဇင်းမယ်', 'ခနော်ခနဲ့') or a person's name ('ဒေါ်ခင်မေမယ်')!
@@ -1258,7 +1276,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                 {
                     var ctxIssue = ctxIssues[cIdx];
                     if (!IsIgnoredInSession(ctxIssue.OriginalText) &&
-                        !ViolatesOfficialHeadwordProperSubspan(ctxIssue, officialHeadwordSpans) &&
+                        !ViolatesOfficialHeadwordProperSubspan(ctxIssue, properSubspanShieldSpans) &&
                         !OverlapsProtectedPersonName(ctxIssue, tokens, personNameProtected))
                     {
                         AddIssueIfNonOverlapping(nlpIssues, ctxIssue);
@@ -1313,7 +1331,7 @@ namespace MyanmarSpellChecker.Core.Nlp
                         if (!IsIgnoredInSession(postCtxIssue.OriginalText) &&
                             (isMergedParticleVerb ||
                              (!OverlapsProtectedPersonName(postCtxIssue, tokens, personNameProtected) &&
-                              !ViolatesOfficialHeadwordProperSubspan(postCtxIssue, officialHeadwordSpans))))
+                              !ViolatesOfficialHeadwordProperSubspan(postCtxIssue, properSubspanShieldSpans))))
                         {
                             AddIssueIfNonOverlapping(nlpIssues, postCtxIssue);
                         }
@@ -1521,6 +1539,7 @@ namespace MyanmarSpellChecker.Core.Nlp
             int count = tokens.Count;
             ws.AllTokenSpans.Clear();
             ws.OfficialSpans.Clear();
+            ws.ProperSubspanShieldSpans.Clear();
             ws.ExactMultiWordSpans.Clear();
 
             if (ws.TokenSpanOffsets.Length < count + 1)
@@ -1550,8 +1569,7 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                 _trie.MatchSpansAt(tokens, i, count - i, buf);
                 TrySynthesizeProductiveRedupChinSpans(fullText, tokens, i, count, buf);
-                ws.LongestMatchLengths[i] = buf.Count > 0 ? buf[buf.Count - 1].Length : 0;
-
+                int bestEstablishedLen = 0;
                 for (int s = 0; s < buf.Count; s++)
                 {
                     var sp = buf[s];
@@ -1562,9 +1580,15 @@ namespace MyanmarSpellChecker.Core.Nlp
                     var (len, entries, wrongRule) = sp;
                     if (len >= 2 && wrongRule == null && entries != null && entries.Count > 0)
                     {
-                        for (int k = 1; k < len; k++)
+                        bool lowRankBareVillageOnly = IsLowRankBareGazetteerEntriesOnly(entries);
+                        if (!lowRankBareVillageOnly)
                         {
-                            ws.InsideKnownWord[i + k] = true;
+                            if (len > bestEstablishedLen)
+                                bestEstablishedLen = len;
+                            for (int k = 1; k < len; k++)
+                            {
+                                ws.InsideKnownWord[i + k] = true;
+                            }
                         }
 
                         // Confirm contiguous syllables (no whitespace inside compound) and zero lookalike error
@@ -1579,6 +1603,21 @@ namespace MyanmarSpellChecker.Core.Nlp
                         }
                         if (!contiguous)
                             continue;
+
+                        bool isCleanBoundaryMimuSpan = false;
+                        if (lowRankBareVillageOnly)
+                        {
+                            bool leftClean = i == 0 ||
+                                             tokens[i - 1].Kind != TokenKind.MyanmarSyllable ||
+                                             tokens[i - 1].StartIndex + tokens[i - 1].Length != tokens[i].StartIndex;
+                            bool rightClean = i + len >= count ||
+                                              tokens[i + len].Kind != TokenKind.MyanmarSyllable ||
+                                              tokens[i + len - 1].StartIndex + tokens[i + len - 1].Length != tokens[i + len].StartIndex ||
+                                              PostToponymBoundaryFollowers.Contains(tokens[i + len].NormalizedText);
+                            isCleanBoundaryMimuSpan = leftClean && rightClean;
+                            if (!isCleanBoundaryMimuSpan)
+                                continue;
+                        }
 
                         int charStart = tokens[i].StartIndex;
                         SyllableToken lastTok = tokens[i + len - 1];
@@ -1600,13 +1639,88 @@ namespace MyanmarSpellChecker.Core.Nlp
                             }
                             if (isProtectedOfficial)
                             {
-                                ws.OfficialSpans.Add(range);
+                                ws.ProperSubspanShieldSpans.Add(range);
+                                if (!lowRankBareVillageOnly)
+                                {
+                                    ws.OfficialSpans.Add(range);
+                                }
                             }
                         }
                     }
                 }
+                ws.LongestMatchLengths[i] = bestEstablishedLen > 0
+                    ? bestEstablishedLen
+                    : (buf.Count > 0 && !IsLowRankBareGazetteerEntriesOnly(buf[buf.Count - 1].Entries) ? buf[buf.Count - 1].Length : 0);
             }
             ws.TokenSpanOffsets[count] = ws.AllTokenSpans.Count;
+        }
+
+        public static bool HasExplicitAdminToponymSuffix(string word)
+        {
+            if (string.IsNullOrEmpty(word) || word.Length < 5)
+                return false;
+            return word.EndsWith("ကျေးရွာ", StringComparison.Ordinal) ||
+                   word.EndsWith("အုပ်စု", StringComparison.Ordinal) ||
+                   word.EndsWith("ရပ်ကွက်", StringComparison.Ordinal) ||
+                   word.EndsWith("မြို့နယ်", StringComparison.Ordinal) ||
+                   word.EndsWith("မြို့", StringComparison.Ordinal) ||
+                   word.EndsWith("ခရိုင်", StringComparison.Ordinal) ||
+                   word.EndsWith("ပြည်နယ်", StringComparison.Ordinal) ||
+                   word.EndsWith("တိုင်းဒေသကြီး", StringComparison.Ordinal) ||
+                   word.EndsWith("အုပ်ချုပ်ခွင့်ရဒေသ", StringComparison.Ordinal) ||
+                   word.EndsWith("အုပ်ချုပ်ခွင့်ရတိုင်း", StringComparison.Ordinal);
+        }
+
+        internal static bool IsLowRankBareGazetteerEntriesOnly(List<DictionaryEntry>? entries)
+        {
+            if (entries == null || entries.Count == 0)
+                return false;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var e = entries[i];
+                if (e.IsOfficialThatpon ||
+                    !e.IsProperNoun ||
+                    e.Frequency >= 205 ||
+                    string.IsNullOrEmpty(e.UsageNote) ||
+                    e.UsageNote.IndexOf("MIMU", StringComparison.Ordinal) < 0 ||
+                    HasExplicitAdminToponymSuffix(e.Word))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static readonly HashSet<string> PostToponymBoundaryFollowers = CreateNormalizedSet(
+            "နှင့်", "နဲ့", "တို့", "များ", "တွင်", "၌", "မှာ", "သို့", "မှ", "က", "ကို", "အား", "၏",
+            "သည်", "ဟာ", "လည်း", "ပါ", "ကျေး", "ရွာ", "ရပ်", "အုပ်", "မြို့", "ခရိုင်", "နယ်", "ဒေသ",
+            "လမ်း", "တိုက်", "ဘက်", "အနီး", "အကြား", "စံ"
+        );
+
+        internal static bool IsValidBareVillagePositionInClause(
+            List<SyllableToken> tokens,
+            int runStart,
+            int runEnd,
+            int localOffset,
+            int len)
+        {
+            int m = runEnd - runStart;
+            int tokIdx = runStart + localOffset;
+
+            bool validLeft = localOffset == 0;
+            if (!validLeft && tokIdx > runStart)
+            {
+                string prevNorm = tokens[tokIdx - 1].NormalizedText;
+                validLeft = prevNorm == "ရှိ" || prevNorm == "နှင့်" || prevNorm == "နဲ့" || prevNorm == "မှ" || prevNorm == "က";
+            }
+            if (!validLeft)
+                return false;
+
+            if (localOffset + len >= m)
+                return true;
+
+            string nextNorm = tokens[tokIdx + len].NormalizedText;
+            return PostToponymBoundaryFollowers.Contains(nextNorm);
         }
 
         private static readonly List<DictionaryEntry> ProductiveRedupChinEntries = new List<DictionaryEntry>(1)
@@ -2508,9 +2622,9 @@ namespace MyanmarSpellChecker.Core.Nlp
                 if (tokens[v].Kind != TokenKind.MyanmarSyllable || tokens[v + 1].Kind != TokenKind.MyanmarSyllable)
                     continue;
                 bool isVillage = tokens[v].NormalizedText == "ကျေး" && tokens[v + 1].NormalizedText == "ရွာ";
-                bool isAdminWard = !isVillage && hasAdminRegionCue &&
-                                   tokens[v].NormalizedText == "ရပ်" && tokens[v + 1].NormalizedText == "ကွက်";
-                if (!isVillage && !isAdminWard)
+                bool isWardTokens = !isVillage && tokens[v].NormalizedText == "ရပ်" && tokens[v + 1].NormalizedText == "ကွက်";
+                bool isAdminWard = isWardTokens && hasAdminRegionCue;
+                if (!isVillage && !isWardTokens)
                     continue;
                 if (tokens[v].StartIndex + tokens[v].Length != tokens[v + 1].StartIndex)
                     continue;
@@ -2528,52 +2642,89 @@ namespace MyanmarSpellChecker.Core.Nlp
                 }
 
                 int nameStart = nameEnd;
-                while (nameStart > 0 && nameEnd - nameStart < 5)
+                bool matchedHomographStem = false;
+                // First check if a contiguous 2..4-syllable official MIMU homograph stem ends at nameEnd
+                // (e.g. 'မရမ်းပင်ရပ်ကွက်', 'သစ်ပုတ်ပင်ကျေးရွာ' whose syllables 'မ'/'ပင်' would otherwise match GrammaticalParticles!)
+                for (int hLen = Math.Min(4, nameEnd); hLen >= 2; hLen--)
                 {
-                    int prev = nameStart - 1;
-                    if (tokens[prev].Kind != TokenKind.MyanmarSyllable ||
-                        tokens[prev].StartIndex + tokens[prev].Length != tokens[nameStart].StartIndex)
+                    int candStart = nameEnd - hLen;
+                    bool allContig = true;
+                    for (int c = candStart; c < nameEnd; c++)
                     {
+                        if (tokens[c].Kind != TokenKind.MyanmarSyllable ||
+                            (c < nameEnd - 1 && tokens[c].StartIndex + tokens[c].Length != tokens[c + 1].StartIndex))
+                        {
+                            allContig = false;
+                            break;
+                        }
+                    }
+                    if (allContig &&
+                        tokens[nameEnd - 1].StartIndex + tokens[nameEnd - 1].Length == tokens[nameEnd].StartIndex &&
+                        MimuV97OfficialPlaceHomographs.Contains(GetTokenSpan(fullText, tokens, candStart, hLen).NormalizedText))
+                    {
+                        nameStart = candStart;
+                        matchedHomographStem = true;
                         break;
                     }
+                }
 
-                    bool hasContiguousBeforePrev =
-                        prev > 0 &&
-                        tokens[prev - 1].Kind == TokenKind.MyanmarSyllable &&
-                        tokens[prev - 1].StartIndex + tokens[prev - 1].Length == tokens[prev].StartIndex;
-
-                    string ps = tokens[prev].NormalizedText;
-                    if (GrammaticalParticles.Contains(ps) ||
-                        (!hasContiguousBeforePrev && (ColloquialParticles.Contains(ps) || NumeralsAndDemonstratives.Contains(ps))) ||
-                        ps == "ရှိ" || ps == "နယ်" || ps == "ခရိုင်" || ps == "မြို့" || ps == "ကြီး" || ps == "တွင်း")
+                if (!matchedHomographStem)
+                {
+                    while (nameStart > 0 && nameEnd - nameStart < 5)
                     {
-                        break;
-                    }
+                        int prev = nameStart - 1;
+                        if (tokens[prev].Kind != TokenKind.MyanmarSyllable ||
+                            tokens[prev].StartIndex + tokens[prev].Length != tokens[nameStart].StartIndex)
+                        {
+                            break;
+                        }
 
-                    if (ps == "ပါ" && prev >= 2 &&
-                        tokens[prev - 2].Kind == TokenKind.MyanmarSyllable &&
-                        tokens[prev - 1].Kind == TokenKind.MyanmarSyllable &&
-                        tokens[prev - 2].NormalizedText == "အ" &&
-                        tokens[prev - 1].NormalizedText == "ဆို")
-                    {
-                        break;
-                    }
+                        bool hasContiguousBeforePrev =
+                            prev > 0 &&
+                            tokens[prev - 1].Kind == TokenKind.MyanmarSyllable &&
+                            tokens[prev - 1].StartIndex + tokens[prev - 1].Length == tokens[prev].StartIndex;
 
-                    nameStart = prev;
+                        string ps = tokens[prev].NormalizedText;
+                        if (GrammaticalParticles.Contains(ps) ||
+                            (!hasContiguousBeforePrev && (ColloquialParticles.Contains(ps) || NumeralsAndDemonstratives.Contains(ps))) ||
+                            ps == "ရှိ" || ps == "နယ်" || ps == "ခရိုင်" || ps == "မြို့" || ps == "ကြီး" || ps == "တွင်း")
+                        {
+                            break;
+                        }
+
+                        if (ps == "ပါ" && prev >= 2 &&
+                            tokens[prev - 2].Kind == TokenKind.MyanmarSyllable &&
+                            tokens[prev - 1].Kind == TokenKind.MyanmarSyllable &&
+                            tokens[prev - 2].NormalizedText == "အ" &&
+                            tokens[prev - 1].NormalizedText == "ဆို")
+                        {
+                            break;
+                        }
+
+                        nameStart = prev;
+                    }
                 }
 
                 if (nameStart < nameEnd)
                 {
+                    string stemNorm = GetTokenSpan(fullText, tokens, nameStart, nameEnd - nameStart).NormalizedText;
+                    bool isOfficialMimuHomograph = MimuV97OfficialPlaceHomographs.Contains(stemNorm);
+                    if (!isVillage && !isAdminWard && !isOfficialMimuHomograph)
+                        continue;
+
                     bool hasExplicitWrongRule = false;
-                    for (int a = nameStart; a < nameEnd && !hasExplicitWrongRule; a++)
+                    if (!isOfficialMimuHomograph)
                     {
-                        for (int b = a + 1; b <= nameEnd; b++)
+                        for (int a = nameStart; a < nameEnd && !hasExplicitWrongRule; a++)
                         {
-                            var sub = GetTokenSpan(fullText, tokens, a, b - a);
-                            if (_trie.TryGetWrongFormRule(sub.NormalizedText, out _))
+                            for (int b = a + 1; b <= nameEnd; b++)
                             {
-                                hasExplicitWrongRule = true;
-                                break;
+                                var sub = GetTokenSpan(fullText, tokens, a, b - a);
+                                if (_trie.TryGetWrongFormRule(sub.NormalizedText, out _))
+                                {
+                                    hasExplicitWrongRule = true;
+                                    break;
+                                }
                             }
                         }
                     }

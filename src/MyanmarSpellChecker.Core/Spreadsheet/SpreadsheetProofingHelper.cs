@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using MyanmarSpellChecker.Core.Dictionary;
 using MyanmarSpellChecker.Core.Models;
 using MyanmarSpellChecker.Core.Nlp;
 using MyanmarSpellChecker.Core.Official;
@@ -197,6 +198,44 @@ namespace MyanmarSpellChecker.Core.Spreadsheet
     /// </summary>
     public static class SpreadsheetProofingHelper
     {
+        private static readonly System.Text.RegularExpressions.Regex MimuPcodeCellRegex = new System.Text.RegularExpressions.Regex(
+            @"^MMR\d{3}[A-Z0-9]{0,12}$",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static bool IsMimuPcodeCellValue(object? rawVal)
+        {
+            return rawVal is string s && s.Length >= 6 && s.Length <= 18 && MimuPcodeCellRegex.IsMatch(s.Trim());
+        }
+
+        private static bool IsShieldedMimuPcodePlaceIssue(MyanmarTrie trie, string cellText, ProofingIssue issue)
+        {
+            if (issue.IssueType == ProofingIssueType.LookalikeCharacterError ||
+                issue.IssueType == ProofingIssueType.ZawgyiEncodingError ||
+                issue.IssueType == ProofingIssueType.HiddenZeroWidthCharacter)
+            {
+                return false;
+            }
+
+            string origNorm = UnicodeNormalizer.NormalizeCanonicalOrder((issue.OriginalText ?? string.Empty).Trim());
+            if (MyanmarProofingEngine.MimuV97OfficialPlaceHomographs.Contains(origNorm))
+                return true;
+
+            string cellNorm = UnicodeNormalizer.NormalizeCanonicalOrder(cellText.Trim());
+            int parenIdx = cellNorm.IndexOf('(');
+            string basePart = parenIdx > 0 ? cellNorm.Substring(0, parenIdx).Trim() : cellNorm;
+            if (basePart.Length >= 2 &&
+                (trie.HasPosTag(basePart, "PROPN") ||
+                 trie.HasPosTag(basePart + "ကျေးရွာ", "PROPN") ||
+                 trie.HasPosTag(basePart + "ကျေးရွာအုပ်စု", "PROPN") ||
+                 trie.HasPosTag(basePart + "ရပ်ကွက်", "PROPN") ||
+                 MyanmarProofingEngine.MimuV97OfficialPlaceHomographs.Contains(basePart)))
+            {
+                return MyanmarWordDataValidator.ValidateWordSyllables(origNorm, false, out _, out _, trie);
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Converts a 1-based Excel column number to A1 column letters (1 -> A, 26 -> Z, 27 -> AA, 16384 -> XFD).
         /// </summary>
@@ -435,6 +474,7 @@ namespace MyanmarSpellChecker.Core.Spreadsheet
                     return results;
 
                 int sheetRow = baseRowOneBased + r;
+                sbyte rowHasMimuPcode = -1; // -1 = unchecked, 0 = false, 1 = true (checked lazily only when an issue occurs)
                 for (int c = 0; c < colCount; c++)
                 {
                     object? cellVal = valArray != null
@@ -488,6 +528,27 @@ namespace MyanmarSpellChecker.Core.Spreadsheet
 
                     for (int k = 0; k < cellIssues.Count; k++)
                     {
+                        var curIssue = cellIssues[k];
+                        // MIMU v9.7 Pcode Spreadsheet Shield: when a row carries an official MMR... Pcode column,
+                        // accept official MIMU PROPN place names & suffixed homograph stems while still flagging genuine lookalike/Zawgyi/syllable glitches.
+                        if (valArray != null && colCount >= 2 && !string.IsNullOrEmpty(curIssue.OriginalText))
+                        {
+                            if (rowHasMimuPcode < 0)
+                            {
+                                rowHasMimuPcode = 0;
+                                for (int pc = 0; pc < colCount; pc++)
+                                {
+                                    if (IsMimuPcodeCellValue(valArray[valRowLb + r, valColLb + pc]))
+                                    {
+                                        rowHasMimuPcode = 1;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (rowHasMimuPcode == 1 && IsShieldedMimuPcodePlaceIssue(trie, cellText, curIssue))
+                                continue;
+                        }
+
                         results.Add(new SpreadsheetCellIssue
                         {
                             WorkbookName = workbookName ?? string.Empty,
@@ -495,7 +556,7 @@ namespace MyanmarSpellChecker.Core.Spreadsheet
                             Row = sheetRow,
                             Column = sheetCol,
                             CellSnapshotText = cellText,
-                            Issue = CloneIssue(cellIssues[k]),
+                            Issue = CloneIssue(curIssue),
                             IsResolved = false
                         });
 

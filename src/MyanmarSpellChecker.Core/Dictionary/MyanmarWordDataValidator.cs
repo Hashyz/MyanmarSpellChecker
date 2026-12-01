@@ -791,9 +791,10 @@ namespace MyanmarSpellChecker.Core.Dictionary
                 }
 
                 // Deduplicate or merge frequencies when a repaired entry lands on an existing headword
+                // (Never overwrite a general lexical headword's prose frequency with a PROPN place-name homograph's frequency!)
                 if (!isRef && w.IndexOf(' ') < 0 && activeWordPrimaryMap.TryGetValue(w, out var existingPrimary))
                 {
-                    if (e.Frequency > existingPrimary.Frequency)
+                    if ((!e.IsProperNoun || existingPrimary.IsProperNoun) && e.Frequency > existingPrimary.Frequency)
                         existingPrimary.Frequency = e.Frequency;
                     if (e.IsOfficialThatpon)
                         existingPrimary.IsOfficialThatpon = true;
