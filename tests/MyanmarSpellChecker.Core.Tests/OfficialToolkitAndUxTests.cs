@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.90.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.91.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.90.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.90.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.90", "1.0.89.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.90.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.89.0", "1.0.90.0"));
-            Assert.Equal("v1.0.90", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.90.0"));
+            Assert.Equal("1.0.91.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.91.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.91", "1.0.90.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.91.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.91.0"));
+            Assert.Equal("v1.0.91", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.91.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5067,6 +5067,93 @@ namespace MyanmarSpellChecker.Core.Tests
 
             var sharedVillageHits = trie.SearchDictionary("ရွာသစ်");
             Assert.Contains(sharedVillageHits, e => e.PosTag == "PROPN" && e.UsageNote.Contains("MIMU v9.7"));
+        }
+
+        [Fact]
+        public void V91_EverydayFoodVoicingSandhiCulinaryMorphemesAndStandaloneLoanwords_Gate()
+        {
+            string dbPath = TestPaths.EncryptedDbPath;
+            var repo = new EncryptedDictionaryRepository(dbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+
+            var generalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.GeneralStandard);
+            var formalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. Exact user Word screenshot document (9 lines: 5 clean + 4 unmistakable errors)
+            string screenshotDoc = string.Join("\n", new[]
+            {
+                "အသုပ်စုံ",
+                "ခေါက်ဆွဲသုတ်",
+                "ခေါက်ဆွဲသုပ်",
+                "မုန့်ဒီ",
+                "မုန့်တီ",
+                "မုန့်လက်ဆောင်း",
+                "ဟန်ဘာကာ",
+                "ပန်ဂါ",
+                "ပန်ကာ"
+            });
+
+            foreach (var engine in new[] { generalEngine, formalEngine })
+            {
+                var docIssues = engine.CheckText(screenshotDoc, cacheParagraph: false);
+                Assert.Equal(4, docIssues.Count);
+                Assert.Contains(docIssues, i => i.OriginalText == "ခေါက်ဆွဲသုတ်" && i.IssueType == ProofingIssueType.SpellingError && !i.RequiresReviewBeforeBatchFix && UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder("ခေါက်ဆွဲသုပ်"));
+                Assert.Contains(docIssues, i => UnicodeNormalizer.NormalizeCanonicalOrder(i.OriginalText) == UnicodeNormalizer.NormalizeCanonicalOrder("မုန့်ဒီ") && i.IssueType == ProofingIssueType.SpellingError && !i.RequiresReviewBeforeBatchFix && UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder("မုန့်တီ"));
+                Assert.Contains(docIssues, i => i.OriginalText == "ဟန်ဘာကာ" && i.IssueType == ProofingIssueType.SpellingError && !i.RequiresReviewBeforeBatchFix && i.Suggestions[0].Replacement == "ဟမ်ဘာဂါ");
+                Assert.Contains(docIssues, i => i.OriginalText == "ပန်ဂါ" && i.IssueType == ProofingIssueType.SpellingError && !i.RequiresReviewBeforeBatchFix && i.Suggestions[0].Replacement == "ပန်ကာ");
+            }
+
+            // 2. Generalized Post-Sonorant Voicing Sandhi, Middle-Syllable Slips, Culinary Morphemes & Snack/Powder Pairs
+            (string WrongInput, string ExpectedTop)[] redSpellingCases =
+            {
+                ("အသုတ်စုံ စားချင်သည်။", "အသုပ်စုံ"),
+                ("လက်သုတ်စုံ ဝယ်လာသည်။", "လက်သုပ်စုံ"),
+                ("လက်သုပ်ပဝါ ယူပေးပါ။", "လက်သုတ်ပဝါ"),
+                ("ကြက်ခြေထောက်သုတ်နှင့် သင်္ဘောသီးသုတ် မှာယူသည်။", "ကြက်ခြေထောက်သုပ်"),
+                ("ထမင်းကျော်နှင့် အာလူးကျော် စားသည်။", "ထမင်းကြော်"),
+                ("အကျော်စုံ ဝယ်လာသည်။", "အကြော်စုံ"),
+                ("ပေါင်မှုန့်နှင့် ကိတ်မှုန့် ဝယ်သည်။", "ပေါင်မုန့်"),
+                ("အချိုမုန့်နှင့် ဆပ်ပြာမုန့် ဝယ်သည်။", "အချိုမှုန့်"),
+                ("ကော်မဒီ အစည်းအဝေး ကျင်းပသည်။", "ကော်မတီ"),
+                ("ပါဒီ ရုံးချုပ်သို့ သွားသည်။", "ပါတီ"),
+                ("စေဒီ ဘုရားဖူး သွားသည်။", "စေတီ"),
+                ("ကွန်ဗျူတာ အသစ် ဝယ်သည်။", "ကွန်ပျူတာ"),
+                ("ဒံဘောက် စားသည်။", "ဒံပေါက်"),
+                ("ပီစာ မှာယူသည်။", "ပီဇာ"),
+                ("မုန့်လက်ဆောင် သောက်သည်။", "မုန့်လက်ဆောင်း")
+            };
+
+            foreach (var (wrongInput, expectedTop) in redSpellingCases)
+            {
+                var found = formalEngine.CheckText(wrongInput, cacheParagraph: false);
+                Assert.True(
+                    found.Any(i => i.IssueType == ProofingIssueType.SpellingError &&
+                                   !i.RequiresReviewBeforeBatchFix &&
+                                   i.Suggestions.Count > 0 &&
+                                   UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder(expectedTop)),
+                    $"Expected Red SpellingError -> '{expectedTop}' on '{wrongInput}', got [{string.Join("; ", found.Select(x => $"{x.OriginalText}=>{x.Suggestions.FirstOrDefault()?.Replacement}({x.IssueType})"))}]");
+            }
+
+            // 3. Genuine prose ambiguity ('မုန့်လက်ဆောင်' without beverage trigger) -> Yellow ContextualMeaningWarning
+            var ambigDessert = formalEngine.CheckText("မုန့်လက်ဆောင်", cacheParagraph: false);
+            Assert.Contains(ambigDessert, i =>
+                i.IssueType == ProofingIssueType.ContextualMeaningWarning &&
+                i.RequiresReviewBeforeBatchFix &&
+                UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder("မုန့်လက်ဆောင်း"));
+
+            // 4. Clean prose controls must have ZERO false positives
+            string[] cleanProse =
+            {
+                "ပန်းပန်ကာ ဘုရားဖူး သွားကြသည်။",
+                "မုန့် ဒီမှာ ရှိပါသည်။",
+                "လက်သုတ်ပဝါဖြင့် လက်သုတ်သည်။",
+                "မနက်စာအဖြစ် မုန့်တီ၊ ခေါက်ဆွဲသုပ်နှင့် မုန့်လက်ဆောင်း စားသောက်ပြီး ပန်ကာဖွင့်ထားသည်။"
+            };
+            foreach (string clean in cleanProse)
+            {
+                var fp = formalEngine.CheckText(clean, cacheParagraph: false);
+                Assert.True(fp.Count == 0, $"Unexpected FP on '{clean}': [{string.Join("; ", fp.Select(x => $"{x.OriginalText}=>{x.Suggestions.FirstOrDefault()?.Replacement}"))}]");
+            }
         }
     }
 }

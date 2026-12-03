@@ -245,31 +245,45 @@ namespace MyanmarSpellChecker.Core.Nlp
                 }
 
                 bool w1IsNominalPrefixA = w1.NormText == "အ";
-                if (!w1IsNominalPrefixA &&
+                bool w1IsWordInitial = i == 0 || wordTokens[i - 1].EndIndex != w1.StartIndex;
+                bool allowWordInitialRoot = w1IsWordInitial && (w1.NormText == "ပါ" || w1.NormText == "စေ");
+                if (!w1IsNominalPrefixA && !allowWordInitialRoot &&
                     (ProtectedFunctionWords.Contains(w1.NormText) || GenericSyntacticParticles.Contains(w1.NormText)))
                 {
                     continue;
                 }
 
-                // Try 3-token 'X + အ + Y' window first (e.g. 'အစည်း + အ + ဝေ -> အစည်းအဝေး', 'အချက် + အ + လတ် -> အချက်အလက်'), then 2-token 'w1 + w2'
-                for (int winTokens = 3; winTokens >= 2; winTokens--)
+                // Try 3..4-token contiguous compound windows first (e.g. 'အ + သုတ် + စုံ -> အသုပ်စုံ', 'ဟန် + ဘာ + ကာ -> ဟမ်ဘာဂါ', 'အစည်း + အ + ဝေ -> အစည်းအဝေး'), then 2-token 'w1 + w2'
+                for (int winTokens = 4; winTokens >= 2; winTokens--)
                 {
                     if (i + winTokens > n)
                         continue;
 
                     ClauseWordToken wLast = wordTokens[i + winTokens - 1];
-                    if (winTokens == 3)
+                    bool isFullStandaloneClause =
+                        (i == 0 || wordTokens[i - 1].ClauseId != w1.ClauseId) &&
+                        (i + winTokens >= n || wordTokens[i + winTokens].ClauseId != wLast.ClauseId);
+
+                    if (winTokens >= 3)
                     {
-                        ClauseWordToken wMid = wordTokens[i + 1];
-                        if ((wMid.NormText != "အ" && wLast.NormText != "မူ") ||
-                            w1.EndIndex != wMid.StartIndex ||
-                            wMid.EndIndex != wLast.StartIndex ||
-                            wMid.IsProtectedName ||
-                            OverlapsExisting(existingIssues, wMid.StartIndex, wMid.Length) ||
-                            OverlapsExisting(issues, wMid.StartIndex, wMid.Length))
+                        bool midValid = true;
+                        int prevEnd = w1.EndIndex;
+                        for (int mIdx = 1; mIdx < winTokens - 1; mIdx++)
                         {
-                            continue;
+                            ClauseWordToken wMid = wordTokens[i + mIdx];
+                            if (prevEnd != wMid.StartIndex ||
+                                wMid.IsProtectedName ||
+                                GenericSyntacticParticles.Contains(wMid.NormText) ||
+                                OverlapsExisting(existingIssues, wMid.StartIndex, wMid.Length) ||
+                                OverlapsExisting(issues, wMid.StartIndex, wMid.Length))
+                            {
+                                midValid = false;
+                                break;
+                            }
+                            prevEnd = wMid.EndIndex;
                         }
+                        if (!midValid || prevEnd != wLast.StartIndex)
+                            continue;
                     }
                     else
                     {
@@ -277,24 +291,32 @@ namespace MyanmarSpellChecker.Core.Nlp
                             continue;
                     }
 
+                    ClauseWordToken wPrev = wordTokens[i + winTokens - 2];
+                    bool allowPreNominalOrConverbTail =
+                        wLast.NormText == "ဒီ" ||
+                        (wLast.NormText == "ကာ" && (isFullStandaloneClause || !trie.HasPosTag(wPrev.NormText, "V")));
+
                     if (wLast.IsProtectedName ||
-                        wLast.NormText == "အ" || wLast.NormText == "မ" || wLast.NormText == "တ" ||
-                        ProtectedFunctionWords.Contains(wLast.NormText) ||
-                        GenericSyntacticParticles.Contains(wLast.NormText) ||
+                        wLast.NormText == "အ" || wLast.NormText == "မ" || wLast.NormText == "တ" || wLast.NormText == "စီ" ||
+                        (!allowPreNominalOrConverbTail &&
+                         (ProtectedFunctionWords.Contains(wLast.NormText) ||
+                          GenericSyntacticParticles.Contains(wLast.NormText))) ||
                         OverlapsExisting(existingIssues, wLast.StartIndex, wLast.Length) ||
                         OverlapsExisting(issues, wLast.StartIndex, wLast.Length))
                     {
                         continue;
                     }
 
-                    int totalSyls = w1.SyllableCount + wLast.SyllableCount + (winTokens == 3 ? wordTokens[i + 1].SyllableCount : 0);
+                    int totalSyls = 0;
+                    for (int tIdx = 0; tIdx < winTokens; tIdx++)
+                        totalSyls += wordTokens[i + tIdx].SyllableCount;
                     if (totalSyls < 2 || totalSyls > 6)
                         continue;
 
-                    // Do not steal wLast if wLast + next glued token already forms an exact compound
+                    // Do not steal wLast if wLast + next glued token already forms an exact compound (or glued noun after 'ဒီ')
                     int nextIdx = i + winTokens;
                     if (nextIdx < n && wLast.EndIndex == wordTokens[nextIdx].StartIndex &&
-                        trie.ContainsExactWord(wLast.NormText + wordTokens[nextIdx].NormText))
+                        (wLast.NormText == "ဒီ" || trie.ContainsExactWord(wLast.NormText + wordTokens[nextIdx].NormText)))
                     {
                         continue;
                     }
@@ -306,11 +328,13 @@ namespace MyanmarSpellChecker.Core.Nlp
                         continue;
                     }
 
-                    string leftPartNorm = winTokens == 3 ? (w1.NormText + wordTokens[i + 1].NormText) : w1.NormText;
+                    string leftPartNorm = winTokens == 2
+                        ? w1.NormText
+                        : string.Concat(Enumerable.Range(i, winTokens - 1).Select(k => wordTokens[k].NormText));
                     string rightPartNorm = wLast.NormText;
                     string combinedNorm = leftPartNorm + rightPartNorm;
                     if (trie.ContainsExactWord(combinedNorm) ||
-                        trie.GetBigramCount(w1.NormText, rightPartNorm) > 0)
+                        (rightPartNorm != "ဒီ" && trie.GetBigramCount(w1.NormText, rightPartNorm) > 0))
                     {
                         continue;
                     }
@@ -346,9 +370,8 @@ namespace MyanmarSpellChecker.Core.Nlp
                         continue;
                     }
 
-                    ClauseWordToken wPrev = wordTokens[i + winTokens - 2];
                     DictionaryEntry? tier1Entry = TryFindTier1DeterministicCompoundSlip(
-                        trie, w1, wPrev, wLast, winTokens, totalSyls, leftPartNorm, rightPartNorm, combinedNorm);
+                        text, trie, w1, wPrev, wLast, winTokens, totalSyls, leftPartNorm, rightPartNorm, combinedNorm, isFullStandaloneClause);
 
                     if (tier1Entry != null)
                     {
@@ -382,10 +405,10 @@ namespace MyanmarSpellChecker.Core.Nlp
                     }
 
                     // Tier 2: Valid-Word Homophone Compound Ambiguity -> Yellow ContextualMeaningWarning (Review Needed ☐)
-                    if (!w1IsNominalPrefixA && totalSyls >= 2 && (winTokens == 2 || wordTokens[i + 1].NormText == "အ"))
+                    if (!w1IsNominalPrefixA && totalSyls >= 2 && winTokens <= 3)
                     {
                         DictionaryEntry? tier2Entry = TryFindTier2AmbiguousCompoundHomophone(
-                            trie, wordTokens, nextIdx, w1, wLast, totalSyls, combinedNorm);
+                            text, trie, wordTokens, nextIdx, w1, wLast, totalSyls, rightPartNorm, combinedNorm);
                         if (tier2Entry != null)
                         {
                             string cue = !string.IsNullOrWhiteSpace(tier2Entry.MeaningCue) ? tier2Entry.MeaningCue : "သတ်ပုံကျမ်းဝင် ပေါင်းစပ်ပုဒ်";
@@ -760,6 +783,7 @@ namespace MyanmarSpellChecker.Core.Nlp
         }
 
         private static DictionaryEntry? TryFindTier1DeterministicCompoundSlip(
+            string text,
             MyanmarTrie trie,
             ClauseWordToken w1,
             ClauseWordToken wPrev,
@@ -768,17 +792,29 @@ namespace MyanmarSpellChecker.Core.Nlp
             int totalSyls,
             string leftPartNorm,
             string rightPartNorm,
-            string combinedNorm)
+            string combinedNorm,
+            bool isFullStandaloneClause)
         {
             DictionaryEntry? best = null;
 
             // 1A. Trailing dropped visarga 'း' on >=3-syllable compound (e.g. ပညာရေ -> ပညာရေး, အစည်းအဝေ -> အစည်းအဝေး)
-            //     or trailing dropped creaky '့' on 'အ + [1-syl]' (e.g. အဖွဲ -> အဖွဲ့)
+            //     or trailing dropped creaky '့' on 'အ + [1-syl]' (e.g. အဖွဲ -> အဖွဲ့).
+            //     Defer to Tier-2 Yellow Warning when wLast is itself a >=2-syllable established noun (e.g. မုန့်လက်ဆောင် 'snack gift' vs မုန့်လက်ဆောင်း dessert)
+            //     unless explicit dessert/beverage context ('သောက်/အုန်းနို့/ထန်းလျက်/ဖျော်') is present.
             if (rightPartNorm.IndexOf('\u1037') < 0 &&
                 rightPartNorm.IndexOf('\u1038') < 0 &&
                 !EndsWithStopCoda(rightPartNorm))
             {
-                if (totalSyls >= 3 || (w1.SyllableCount >= 2 && rightPartNorm == "ရေ"))
+                bool deferMultiSylTailToWarning =
+                    wLast.SyllableCount >= 2 &&
+                    trie.GetWordFrequency(rightPartNorm) >= 20 &&
+                    text.IndexOf("သောက်", StringComparison.Ordinal) < 0 &&
+                    text.IndexOf("အုန်းနို့", StringComparison.Ordinal) < 0 &&
+                    text.IndexOf("ထန်းလျက်", StringComparison.Ordinal) < 0 &&
+                    text.IndexOf("ရွှေရင်အေး", StringComparison.Ordinal) < 0;
+
+                if (!deferMultiSylTailToWarning &&
+                    (totalSyls >= 3 || (w1.SyllableCount >= 2 && rightPartNorm == "ရေ")))
                 {
                     PickBestOfficialEntry(trie, combinedNorm + "\u1038", minFreq: 25, ref best);
                 }
@@ -815,8 +851,8 @@ namespace MyanmarSpellChecker.Core.Nlp
             }
 
             // 1C. Homophonous killed-coda slips on final syllable (-တ် <-> -က်, -င် <-> -ဉ်, -ပ် <-> -တ်)
-            //     (e.g. အချက်အလတ် -> အချက်အလက်, လုပ်ငန်းစင် -> လုပ်ငန်းစဉ်, ဆောင်ရွက်ချတ် -> ဆောင်ရွက်ချက်, အသီးအရွတ် -> အသီးအရွက်)
-            int minCodaFreq = totalSyls >= 3 ? 20 : 45;
+            //     (e.g. အချက်အလတ် -> အချက်အလက်, လုပ်ငန်းစင် -> လုပ်ငန်းစဉ်, ဆောင်ရွက်ချတ် -> ဆောင်ရွက်ချက်, အသီးအရွတ် -> အသီးအရွက်, ခေါက်ဆွဲသုတ် -> ခေါက်ဆွဲသုပ်)
+            int minCodaFreq = totalSyls >= 3 ? 10 : (isFullStandaloneClause ? 5 : 45);
             if (w1.NormText != "အ")
             {
                 foreach (string rightVariant in EnumerateHomophonousCodaVariants(rightPartNorm))
@@ -875,18 +911,268 @@ namespace MyanmarSpellChecker.Core.Nlp
                 }
             }
 
+            // 1F. Generalized Syllable-Aligned Strict Homophone & Burmese Post-Sonorant Voicing-Sandhi Compound Matcher
+            //     Covers middle-syllable slips (အသုတ်စုံ -> အသုပ်စုံ), post-nasal/post-vocalic voicing sandhi (ပန်ဂါ -> ပန်ကာ,
+            //     မုန့်ဒီ -> မုန့်တီ, ကော်မဒီ -> ကော်မတီ, ပါဒီ -> ပါတီ, စေဒီ -> စေတီ), and loanwords (ဟန်ဘာကာ -> ဟမ်ဘာဂါ).
+            if (best == null)
+            {
+                best = TryFindPhonologicalCompoundSlip(text, trie, w1, wLast, totalSyls, combinedNorm, isFullStandaloneClause);
+            }
+
             return best;
         }
 
+        private static DictionaryEntry? TryFindPhonologicalCompoundSlip(
+            string text,
+            MyanmarTrie trie,
+            ClauseWordToken w1,
+            ClauseWordToken wLast,
+            int totalSyls,
+            string combinedNorm,
+            bool isFullStandaloneClause)
+        {
+            if (w1.NormText == "မ" ||
+                combinedNorm.Length <= totalSyls ||
+                (wLast.EndIndex < text.Length && (text[wLast.EndIndex] == '(' || text[wLast.EndIndex] == '（')))
+            {
+                return null;
+            }
+
+            List<string> inputSyls = MyanmarSyllableBreaker.BreakIntoSyllables(combinedNorm, isPreNormalized: true);
+            if (inputSyls.Count != totalSyls || totalSyls < 2)
+                return null;
+
+            bool misplacedOrBoundSlot = IsBoundOrMisplacedSlotToken(w1, wLast, trie);
+            DictionaryEntry? best = null;
+
+            // Pass 1: O(1) Strict Homophone Index (identical Burmese pronunciation + identical tone on every syllable)
+            List<DictionaryEntry> strictMatches = trie.LookupStrictHomophones(combinedNorm);
+            for (int idx = 0; idx < strictMatches.Count; idx++)
+            {
+                var cand = strictMatches[idx];
+                if (cand.Word == combinedNorm || !IsEligibleCompoundPhoneticTarget(cand))
+                    continue;
+                List<string> cSyls = MyanmarSyllableBreaker.BreakIntoSyllables(cand.Word, isPreNormalized: true);
+                if (cSyls.Count != totalSyls)
+                    continue;
+
+                int homoDiffs = 0;
+                bool tailHasDiff = false;
+                int tailStartSyl = totalSyls - wLast.SyllableCount;
+                bool aligned = true;
+                for (int k = 0; k < totalSyls; k++)
+                {
+                    if (inputSyls[k] == cSyls[k])
+                        continue;
+                    if (MyanmarTrie.ComputeStrictHomophoneKey(inputSyls[k]) == MyanmarTrie.ComputeStrictHomophoneKey(cSyls[k]))
+                    {
+                        homoDiffs++;
+                        if (k >= tailStartSyl)
+                            tailHasDiff = true;
+                    }
+                    else
+                    {
+                        aligned = false;
+                        break;
+                    }
+                }
+                if (!aligned || homoDiffs == 0 || homoDiffs > 2)
+                    continue;
+                if (w1.SyllableCount >= 2 && wLast.SyllableCount >= 2 && !tailHasDiff)
+                    continue;
+
+                int reqFreq = totalSyls >= 3
+                    ? (isFullStandaloneClause || w1.NormText == "အ" ? 1 : 15)
+                    : (isFullStandaloneClause ? 5 : (misplacedOrBoundSlot ? 5 : 55));
+                if (cand.Frequency < reqFreq)
+                    continue;
+                if (totalSyls == 2 && !isFullStandaloneClause && !misplacedOrBoundSlot)
+                {
+                    int minPart = Math.Min(trie.GetWordFrequency(w1.NormText), trie.GetWordFrequency(wLast.NormText));
+                    if (minPart > 25 && cand.Frequency < minPart * 3)
+                        continue;
+                }
+
+                if (best == null || cand.Frequency > best.Frequency)
+                    best = cand;
+            }
+            if (best != null)
+                return best;
+
+            // Pass 2: O(1) Phonetic Index filtered by exact Burmese Post-Sonorant Voicing Sandhi (က/ခ↔ဂ, စ/ဆ↔ဇ, တ/ထ↔ဒ, ပ/ဖ↔ဗ/ဘ)
+            List<DictionaryEntry> phoneticMatches = trie.LookupByPhoneticKey(combinedNorm);
+            for (int idx = 0; idx < phoneticMatches.Count; idx++)
+            {
+                var cand = phoneticMatches[idx];
+                if (cand.Word == combinedNorm || !IsEligibleCompoundPhoneticTarget(cand))
+                    continue;
+                List<string> cSyls = MyanmarSyllableBreaker.BreakIntoSyllables(cand.Word, isPreNormalized: true);
+                if (cSyls.Count != totalSyls)
+                    continue;
+
+                int voicingDiffs = 0;
+                int homoDiffs = 0;
+                bool aligned = true;
+                for (int k = 0; k < totalSyls; k++)
+                {
+                    if (inputSyls[k] == cSyls[k])
+                        continue;
+                    if (k >= 1 &&
+                        IsSonorantSyllableEnding(cSyls[k - 1]) &&
+                        ArePostSonorantVoicingPair(inputSyls[k], cSyls[k]))
+                    {
+                        voicingDiffs++;
+                    }
+                    else if (MyanmarTrie.ComputeStrictHomophoneKey(inputSyls[k]) == MyanmarTrie.ComputeStrictHomophoneKey(cSyls[k]))
+                    {
+                        homoDiffs++;
+                    }
+                    else
+                    {
+                        aligned = false;
+                        break;
+                    }
+                }
+                if (!aligned || voicingDiffs == 0 || (voicingDiffs + homoDiffs) > 2)
+                    continue;
+
+                int reqFreq = totalSyls >= 3
+                    ? (isFullStandaloneClause ? 1 : 10)
+                    : (isFullStandaloneClause ? 5 : (misplacedOrBoundSlot ? 5 : 40));
+                if (cand.Frequency < reqFreq)
+                    continue;
+                if (totalSyls == 2 && !isFullStandaloneClause && !misplacedOrBoundSlot)
+                {
+                    int minPart = Math.Min(trie.GetWordFrequency(w1.NormText), trie.GetWordFrequency(wLast.NormText));
+                    if (minPart > 25 && cand.Frequency < minPart * 3)
+                        continue;
+                }
+
+                if (best == null || cand.Frequency > best.Frequency)
+                    best = cand;
+            }
+
+            return best;
+        }
+
+        private static bool IsEligibleCompoundPhoneticTarget(DictionaryEntry cand)
+        {
+            if (cand.IsOfficialThatpon || string.Equals(cand.PosTag, "LOAN", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !cand.IsProperNoun && cand.Frequency >= 25 && !string.IsNullOrWhiteSpace(cand.MeaningCue);
+        }
+
+        private static bool IsSonorantSyllableEnding(string normSyl)
+        {
+            return !EndsWithStopCoda(normSyl);
+        }
+
+        private static bool ArePostSonorantVoicingPair(string sylA, string sylB)
+        {
+            if (string.IsNullOrEmpty(sylA) || string.IsNullOrEmpty(sylB) || sylA.Length < 1 || sylB.Length < 1)
+                return false;
+
+            int grpA = GetVoicingPlaceGroup(sylA[0], out bool voicedA);
+            int grpB = GetVoicingPlaceGroup(sylB[0], out bool voicedB);
+            if (grpA == 0 || grpA != grpB || voicedA == voicedB)
+                return false;
+
+            // Ensure identical medial + vowel + coda + tone rhyme (normalizing tall 'ါ' U+102B <-> round 'ာ' U+102C)
+            if (sylA.Length != sylB.Length)
+                return false;
+            for (int i = 1; i < sylA.Length; i++)
+            {
+                char ca = sylA[i] == '\u102B' ? '\u102C' : sylA[i];
+                char cb = sylB[i] == '\u102B' ? '\u102C' : sylB[i];
+                if (ca != cb)
+                    return false;
+            }
+            return true;
+        }
+
+        private static int GetVoicingPlaceGroup(char c, out bool isVoiced)
+        {
+            switch (c)
+            {
+                case '\u1000': // က
+                case '\u1001': // ခ
+                    isVoiced = false;
+                    return 1;
+                case '\u1002': // ဂ
+                case '\u1003': // ဃ
+                    isVoiced = true;
+                    return 1;
+                case '\u1005': // စ
+                case '\u1006': // ဆ
+                    isVoiced = false;
+                    return 2;
+                case '\u1007': // ဇ
+                case '\u1008': // ဈ
+                    isVoiced = true;
+                    return 2;
+                case '\u1010': // တ
+                case '\u1011': // ထ
+                    isVoiced = false;
+                    return 3;
+                case '\u1012': // ဒ
+                case '\u1013': // ဓ
+                    isVoiced = true;
+                    return 3;
+                case '\u1015': // ပ
+                case '\u1016': // ဖ
+                    isVoiced = false;
+                    return 4;
+                case '\u1017': // ဗ
+                case '\u1018': // ဘ
+                    isVoiced = true;
+                    return 4;
+                default:
+                    isVoiced = false;
+                    return 0;
+            }
+        }
+
+        private static bool IsBoundOrMisplacedSlotToken(ClauseWordToken w1, ClauseWordToken wLast, MyanmarTrie trie)
+        {
+            string tail = wLast.NormText;
+            // Pre-nominal demonstratives/interrogatives or bound loanword syllables cannot sit at the end of a contiguous compound
+            if (tail == "ဒီ" || tail == "ဟို" || tail == "ထို" || tail == "ဤ" || tail == "ဘာ" ||
+                tail == "ဂါ" || tail == "ဗာ" || tail == "ဇာ" || tail == "ဒါ")
+            {
+                return true;
+            }
+            return wLast.SyllableCount == 1 &&
+                   !trie.HasPosTag(tail, "V") &&
+                   !trie.HasPosTag(tail, "PART") &&
+                   trie.GetWordFrequency(tail) < 15;
+        }
+
         private static DictionaryEntry? TryFindTier2AmbiguousCompoundHomophone(
+            string text,
             MyanmarTrie trie,
             List<ClauseWordToken> wordTokens,
             int nextIdx,
             ClauseWordToken w1,
             ClauseWordToken wLast,
             int totalSyls,
+            string rightPartNorm,
             string combinedNorm)
         {
+            // Dropped visarga 'း' on >=3-syllable compound whose tail is itself a >=2-syllable noun (e.g. မုန့်လက်ဆောင် vs မုန့်လက်ဆောင်း)
+            if (totalSyls >= 3 &&
+                wLast.SyllableCount >= 2 &&
+                rightPartNorm.IndexOf('\u1037') < 0 &&
+                rightPartNorm.IndexOf('\u1038') < 0 &&
+                !EndsWithStopCoda(rightPartNorm) &&
+                text.IndexOf("ပေး", StringComparison.Ordinal) < 0 &&
+                text.IndexOf("ပို့", StringComparison.Ordinal) < 0)
+            {
+                DictionaryEntry? visargaEntry = null;
+                PickBestOfficialEntry(trie, combinedNorm + "\u1038", minFreq: 15, ref visargaEntry);
+                if (visargaEntry != null)
+                    return visargaEntry;
+            }
+
             int f1 = trie.GetWordFrequency(w1.NormText);
             int f2 = trie.GetWordFrequency(wLast.NormText);
             int minPartFreq = Math.Min(f1, f2);
@@ -928,7 +1214,10 @@ namespace MyanmarSpellChecker.Core.Nlp
             for (int i = 0; i < entries.Count; i++)
             {
                 var e = entries[i];
-                if (!e.IsOfficialThatpon || e.Frequency < minFreq)
+                bool eligible = e.IsOfficialThatpon ||
+                                string.Equals(e.PosTag, "LOAN", StringComparison.OrdinalIgnoreCase) ||
+                                (!e.IsProperNoun && e.Frequency >= Math.Max(40, minFreq));
+                if (!eligible || e.Frequency < minFreq)
                     continue;
                 if (currentBest == null || e.Frequency > currentBest.Frequency)
                     currentBest = e;

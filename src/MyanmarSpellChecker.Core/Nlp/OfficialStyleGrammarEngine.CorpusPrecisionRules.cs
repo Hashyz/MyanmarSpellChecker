@@ -49,6 +49,20 @@ namespace MyanmarSpellChecker.Core.Nlp
             @"(?:ထမင်း|မနက်စာ|နံနက်စာ|နေ့လယ်စာ|ညစာ|ညနေစာ|မုန့်|မုန့်|မုန့်ဟင်းခါး|ခေါက်ဆွဲ|ဟင်း)(?:တွေ|များ)?ကို\s+(?:သူ|ငါ|ကျွန်တော်|ကျွန်မ|ကလေး|အစ်ကို|အစ်မ|ညီလေး|ညီမလေး)(?<Target>ကစား)(?=ပြီး|တယ်|သည်|ပါ|နေ|ခဲ့)",
             RegexOptions.Compiled);
 
+        // Productive culinary salad morpheme: '[Edible Dish / Ingredient Stem] + သုတ်' -> '~သုပ်' (shields 'လက်သုတ်ပဝါ', 'ဆေးသုတ်', 'ချွေးသုတ်')
+        private static readonly Regex ProductiveCulinarySaladThokePattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>(?<Stem>ခေါက်ဆွဲ|ရှမ်းခေါက်ဆွဲ|နန်းကြီး|နန်းလတ်|နန်းပြား|မြီးရှေ|ကြာဆံ|မုန့်တီ|မုန့်တီ|မုန့်ဖတ်|မုန့်ဖတ်|ထမင်း|အာလူး|ပဲပြား|တို့ဟူး|တိုဟူး|ဝဥ|ကျောက်ပွင့်|ကျောက်ပွင့်|ချင်း|မြင်းခွာရွက်|ကန်စွန်းရွက်|မုန်လာချဉ်|မုန်ညင်းချဉ်|ပဲပင်ပေါက်|သံပရာသီး|ရှောက်သီး|သင်္ဘောသီး|သရက်သီး|ခရမ်းချဉ်သီး|မာလကာသီး|သခွားသီး|ခရမ်းသီး|ကြက်သား|ဝက်သား|အမဲသား|ဆိတ်သား|ကြက်ခြေထောက်|ဝက်နားရွက်|ဝက်သားခေါက်|ငါးဖယ်|ငါးနီတူ|ပုစွန်|ပြည်ကြီးငါး|ရေဘဝဲ|ကင်းမွန်|ဆေးဘဲဥ|ကြက်ဥ|ဘဲဥ)သုတ်)(?!(?:ပဝါ|သင်|ဖတ်|ချီ))",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ProductiveCulinarySaladShopPattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>အသုတ်(?<Tail>စုံ|ဆိုင်|သည်))",
+            RegexOptions.Compiled);
+
+        // Productive culinary fried-dish morpheme: '[Edible Dish / Ingredient Stem] + ကျော်' -> '~ကြော်'
+        private static readonly Regex ProductiveCulinaryFriedKyawPattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>(?<Stem>ထမင်း|ခေါက်ဆွဲ|ကြာဆံ|ဘူးသီး|အာလူး|ကြက်သား|ဝက်သား|ငါး|ပုစွန်|မတ်ပဲ|ကုလားပဲ|ကြက်သွန်|မုန့်ဆီ|မုန့်ဆီ|စမူဆာ|ကော်ပြန့်|ကော်ပြန့်|ငါးဖယ်|ကြက်ဥ|ဘဲဥ)ကျော်)(?![\u1000-\u103F])",
+            RegexOptions.Compiled);
+
         // High-precision corpus word-order, syllable-spaced omission & intruder adverb repairs
         private static readonly (string Trigger, Regex Pattern, string Replacement, ProofingIssueType Type, string Cue, string Reason)[] V82CorpusPrecisionRules =
         {
@@ -385,6 +399,58 @@ namespace MyanmarSpellChecker.Core.Nlp
                         r.Cue, "SYNTAX", r.Type == ProofingIssueType.SpellingError,
                         r.Reason,
                         "မြန်မာစာအဖွဲ့ မြန်မာသဒ္ဒါ နှင့် တွဲဖက်အသုံးစံနှုန်း");
+                }
+            }
+
+            // 9. Productive Culinary Morpheme Rules ('~သုတ် -> ~သုပ်' for salads & '~ကျော် -> ~ကြော်' for fried dishes)
+            if (ContainsMm(text, mmMask, "သုတ်"))
+            {
+                foreach (Match mSalad in ProductiveCulinarySaladThokePattern.Matches(text))
+                {
+                    Group g = mSalad.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedSalad = UnicodeNormalizer.NormalizeCanonicalOrder(mSalad.Groups["Stem"].Value + "သုပ်");
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedSalad,
+                        ProofingIssueType.SpellingError,
+                        $"အစားအစာ ရောနယ်သုပ်ခြင်းတွင် ပသတ်ဖြင့် '{fixedSalad}' ဟု ရေးသားရမည် ('သုတ်' သည် ဖုန်သုတ်/ဆေးသုတ်ခြင်း ဖြစ်သည်)။",
+                        $"အစားအစာ အသုပ် ('{fixedSalad}')", "N", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း အနက်ခွဲထားစနစ်အရ ဟင်းလျာအစားအစာ နယ်ဖတ်သုပ်ခြင်းကို ပသတ် ('သုပ်') ဖြင့် ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (အသုပ် နှင့် အသုတ် ခွဲထားစံနှုန်း)");
+                }
+
+                foreach (Match mShop in ProductiveCulinarySaladShopPattern.Matches(text))
+                {
+                    Group g = mShop.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedShop = "အသုပ်" + mShop.Groups["Tail"].Value;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedShop,
+                        ProofingIssueType.SpellingError,
+                        $"အစားအစာ အသုပ်အနက်တွင် ပသတ်ဖြင့် '{fixedShop}' ဟု ရေးသားရမည်။",
+                        $"အစားအစာ အသုပ် ('{fixedShop}')", "N", true,
+                        "ဟင်းလျာအစားအစာ အသုပ်အမျိုးမျိုးကို ပသတ် ('အသုပ်') ဖြင့် ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (အသုပ် နှင့် အသုတ် ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "ကျော်"))
+            {
+                foreach (Match mFry in ProductiveCulinaryFriedKyawPattern.Matches(text))
+                {
+                    Group g = mFry.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedFry = UnicodeNormalizer.NormalizeCanonicalOrder(mFry.Groups["Stem"].Value + "ကြော်");
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedFry,
+                        ProofingIssueType.SpellingError,
+                        $"အစားအစာ ဆီဖြင့်ကြော်ချက်ခြင်းတွင် ရရစ်ဖြင့် '{fixedFry}' ဟု ရေးသားရမည် ('ကျော်' သည် ကျော်ဖြတ်/ကျော်ကြားခြင်း ဖြစ်သည်)။",
+                        $"အကြော်စားဖွယ် ('{fixedFry}')", "N", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ ဆီပူဖြင့် ကြော်လှော်ထားသော အစားအစာများကို ရရစ် ('ကြော်') ဖြင့် ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (ကြော် နှင့် ကျော် ခွဲထားစံနှုန်း)");
                 }
             }
         }
