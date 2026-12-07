@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.91.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.92.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.91.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.91.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.91", "1.0.90.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.91.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.90.0", "1.0.91.0"));
-            Assert.Equal("v1.0.91", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.91.0"));
+            Assert.Equal("1.0.92.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.92.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.92", "1.0.91.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.92.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.92.0"));
+            Assert.Equal("v1.0.92", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.92.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5154,6 +5154,74 @@ namespace MyanmarSpellChecker.Core.Tests
                 var fp = formalEngine.CheckText(clean, cacheParagraph: false);
                 Assert.True(fp.Count == 0, $"Unexpected FP on '{clean}': [{string.Join("; ", fp.Select(x => $"{x.OriginalText}=>{x.Suggestions.FirstOrDefault()?.Replacement}"))}]");
             }
+        }
+
+        [Fact]
+        public void V92_ReverseSpokenToWrittenMyG2PEngineRightWordPreferAndModeAwarePronouns_Gate()
+        {
+            string dbPath = TestPaths.EncryptedDbPath;
+            var repo = new EncryptedDictionaryRepository(dbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+
+            var casualEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.ColloquialPermissive);
+            var standardEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.GeneralStandard);
+            var formalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. Spoken/Hearing-vs-Written Orthography + 3-Signal Right-Word Preference (#1 rank across ALL 3 modes)
+            (string Input, string ExpectedWrong, string ExpectedTop1)[] spokenCasesAllModes =
+            {
+                ("ထန်းညက် စားချင်တယ်။", "ထန်းညက်", "ထန်းလျက်"),
+                ("ထညက် စားချင်တယ်။", "ထညက်", "ထန်းလျက်"),
+                ("အိမ်ကျီ ဝတ်ထားတယ်။", "အိမ်ကျီ", "အင်္ကျီ"),
+                ("အိမ်ဂျီ ဝတ်ထားတယ်။", "အိမ်ဂျီ", "အင်္ကျီ"),
+                ("အဝတ်ရှော်စက် ဝယ်မယ်။", "အဝတ်ရှော်စက်", "အဝတ်လျှော်စက်"),
+                ("စပွဲ ပေါ်မှာ တင်ထားတယ်။", "စပွဲ", "စားပွဲ"),
+                ("ပကန် ဆေးပေးပါ။", "ပကန်", "ပန်းကန်"),
+                ("ပဆိုး ဝတ်ထားတယ်။", "ပဆိုး", "ပုဆိုး"),
+                ("ပဇွန် စားတယ်။", "ပဇွန်", "ပုစွန်"),
+                ("ယောက်ကျားလေး တစ်ယောက်။", "ယောက်ကျားလေး", "ယောက်ျားလေး"),
+                ("ပတမြား လက်စွပ်။", "ပတမြား", "ပတ္တမြား"),
+                ("ပဒမြား လက်စွပ်။", "ပဒမြား", "ပတ္တမြား"),
+                ("သပ်သပ်စီ ထားပါ။", "သပ်သပ်စီ", "သက်သက်စီ"),
+                ("သတ်သတ်စီ ထားပါ။", "သတ်သတ်စီ", "သက်သက်စီ"),
+                ("တဘက်ခါ ပြန်လာမယ်။", "တဘက်ခါ", "သန်ဘက်ခါ"),
+                ("ခဗျား သွားမလား။", "ခဗျား", "ခင်ဗျား"),
+                ("သငယ်ချင်းနှင့် တွေ့တယ်။", "သငယ်ချင်း", "သူငယ်ချင်း"),
+                ("စရင်း စစ်ဆေးသည်။", "စရင်း", "စာရင်း"),
+                ("ရှပ်စစ် မီးလာပြီ။", "ရှပ်စစ်", "လျှပ်စစ်"),
+                ("တကသိုလ် တက်နေတယ်။", "တကသိုလ်", "တက္ကသိုလ်"),
+                ("ချက်ခြင်း လာခဲ့ပါ။", "ချက်ခြင်း", "ချက်ချင်း"),
+                ("အခု ချက်ခြင်း သွားပါ။", "ချက်ခြင်း", "ချက်ချင်း"),
+                ("လူ ဘယ်နှစ်ယောက် ရှိသလဲ။", "ဘယ်နှစ်ယောက်", "ဘယ်နှယောက်")
+            };
+
+            foreach (var (input, expectedWrong, expectedTop1) in spokenCasesAllModes)
+            {
+                foreach (var engine in new[] { casualEngine, standardEngine })
+                {
+                    var issues = engine.CheckText(input, cacheParagraph: false);
+                    Assert.True(
+                        issues.Any(i =>
+                            UnicodeNormalizer.NormalizeCanonicalOrder(i.OriginalText) == UnicodeNormalizer.NormalizeCanonicalOrder(expectedWrong) &&
+                            i.Suggestions.Count > 0 &&
+                            UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder(expectedTop1)),
+                        $"Mode={engine.StyleMode}: Expected '{expectedWrong}' -> #1 '{expectedTop1}' on '{input}', got [{string.Join("; ", issues.Select(x => $"{x.OriginalText}=>{x.Suggestions.FirstOrDefault()?.Replacement}"))}]");
+                }
+            }
+
+            // 2. Mode-aware colloquial pronouns: 'ကျမ / ကျနော်' allowed in Casual mode, converted to 'ကျွန်မ / ကျွန်တော်' in Standard & Official modes
+            Assert.Empty(casualEngine.CheckText("ကျမ မနက်ဖြန် လာပါမယ်။", cacheParagraph: false));
+            Assert.Empty(casualEngine.CheckText("ကျနော် သဘောတူပါတယ်။", cacheParagraph: false));
+
+            var stdKyaMa = standardEngine.CheckText("ကျမ မနက်ဖြန် လာပါမယ်။", cacheParagraph: false);
+            Assert.Contains(stdKyaMa, i => i.OriginalText == "ကျမ" && i.Suggestions[0].Replacement == "ကျွန်မ");
+
+            var fmlKyaMa = formalEngine.CheckText("ကျမ လေးစားစွာ တင်ပြအပ်ပါသည်။", cacheParagraph: false);
+            Assert.Contains(fmlKyaMa, i => i.OriginalText == "ကျမ" && i.Suggestions[0].Replacement == "ကျွန်မ");
+
+            // 3. Clean cooking/nominalized 'ချက်ခြင်း' & year quantifier 'ဘယ်နှစ်နှစ်' must NOT false-positive
+            Assert.Empty(formalEngine.CheckText("သောက်ရေကို စနစ်တကျ ကြိုချက်ခြင်းဖြင့် ရောဂါကာကွယ်နိုင်သည်။", cacheParagraph: false));
+            Assert.Empty(standardEngine.CheckText("ထမင်း ချက်ခြင်းသည် နေ့စဉ်အလုပ်ဖြစ်သည်။", cacheParagraph: false));
         }
     }
 }

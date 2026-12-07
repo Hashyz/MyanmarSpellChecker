@@ -63,6 +63,16 @@ namespace MyanmarSpellChecker.Core.Nlp
             @"(?<![\u1000-\u103F])(?<Full>(?<Stem>ထမင်း|ခေါက်ဆွဲ|ကြာဆံ|ဘူးသီး|အာလူး|ကြက်သား|ဝက်သား|ငါး|ပုစွန်|မတ်ပဲ|ကုလားပဲ|ကြက်သွန်|မုန့်ဆီ|မုန့်ဆီ|စမူဆာ|ကော်ပြန့်|ကော်ပြန့်|ငါးဖယ်|ကြက်ဥ|ဘဲဥ)ကျော်)(?![\u1000-\u103F])",
             RegexOptions.Compiled);
 
+        // Spoken-hearing adverbial slot: 'ချက်ခြင်း' ('cooking') written by ear where adverb 'ချက်ချင်း' ('immediately') is grammatically required
+        private static readonly Regex SpokenHearingChetChinImmediatePattern = new Regex(
+            @"(?:(?<=(?:အခု|ယခု|ထိုစဉ်|သိသိချင်း)[ \t]*)(?<Target>ချက်ခြင်း)(?![\u1000-\u103F])|(?<![\u1000-\u103F])(?<!(?:ထမင်း|ဟင်း|ဆေး|ရေ|အရက်|ဆီ|လက်ဖက်ရည်|မုန့်|မုန့်|ကြို)[ \t]+)(?<Target>ချက်ခြင်း)(?=[ \t]+(?:လာ|သွား|ပြန်|လုပ်|ဆောင်ရွက်|ပို့|ပေး|ထွက်|ရပ်|သိ|ပြော|အကြောင်းကြား|သတင်းပို့|ဖယ်ရှား|ပြင်ဆင်|ကုသ|ဖြေရှင်း|တုံ့ပြန်|အရေးယူ|ဖမ်းဆီး|ထုတ်ပြန်|ကြေညာ|စစ်ဆေး|ကူညီ|သေဆုံး|ပျောက်ကင်း)))",
+            RegexOptions.Compiled);
+
+        // Spoken-hearing interrogative quantifier: 'ဘယ်နှစ် + [Classifier]' -> 'ဘယ်နှ + [Classifier]' (excludes 'ဘယ်နှစ်နှစ်' = how many years)
+        private static readonly Regex SpokenHearingBaeHnitClassifierPattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>ဘယ်နှစ်(?<Clf>ယောက်|ဦး|ခု|ကောင်|ခါ|ကြိမ်|မျိုး|ချက်|ထည်|စီး|လုံး|ချောင်း|ရွက်|အုပ်|ပွဲ|ခွက်|ပြား|နာရီ|မိနစ်|ရက်|လ|ပတ်))(?![\u1000-\u103F])",
+            RegexOptions.Compiled);
+
         // High-precision corpus word-order, syllable-spaced omission & intruder adverb repairs
         private static readonly (string Trigger, Regex Pattern, string Replacement, ProofingIssueType Type, string Cue, string Reason)[] V82CorpusPrecisionRules =
         {
@@ -451,6 +461,42 @@ namespace MyanmarSpellChecker.Core.Nlp
                         $"အကြော်စားဖွယ် ('{fixedFry}')", "N", true,
                         "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ ဆီပူဖြင့် ကြော်လှော်ထားသော အစားအစာများကို ရရစ် ('ကြော်') ဖြင့် ရေးသားရသည်။",
                         "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (ကြော် နှင့် ကျော် ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            // 10. Spoken-Hearing Grammatical Slot Disambiguation ('ချက်ခြင်း -> ချက်ချင်း' before action verbs & 'ဘယ်နှစ်ယောက် -> ဘယ်နှယောက်')
+            if (ContainsMm(text, mmMask, "ချက်ခြင်း"))
+            {
+                foreach (Match mImm in SpokenHearingChetChinImmediatePattern.Matches(text))
+                {
+                    Group g = mImm.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "ချက်ချင်း",
+                        ProofingIssueType.SpellingError,
+                        "အချိန်မဆိုင်းဘဲ ချက်ချင်းလုပ်ဆောင်သည့် ကြိယာဝိသေသနအနက်တွင် ခခွေး ယပင့်ဖြင့် 'ချက်ချင်း' ဟု ရေးသားရမည် ('ချက်ခြင်း' သည် ထမင်း/ဟင်း ချက်ပြုတ်ခြင်း ဖြစ်သည်)။",
+                        "အချိန်မဆိုင်းဘဲ ('ချက်ချင်း')", "ADV", true,
+                        "နောက်မှ လှုပ်ရှား/ဆောင်ရွက်ပြ ကြိယာကို အထူးပြုသော အချိန်ပြကြိယာဝိသေသနဖြစ်သဖြင့် 'ချက်ချင်း' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (ချက်ချင်း နှင့် ချက်ခြင်း ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "ဘယ်နှစ်"))
+            {
+                foreach (Match mBh in SpokenHearingBaeHnitClassifierPattern.Matches(text))
+                {
+                    Group g = mBh.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedBh = "ဘယ်နှ" + mBh.Groups["Clf"].Value;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedBh,
+                        ProofingIssueType.SpellingError,
+                        $"အရေအတွက်မေးမြန်းသည့် 'ဘယ်နှ~' ပုဒ်တွင် စသတ်မပါဘဲ '{fixedBh}' ဟု ရေးသားရမည် ('နှစ်' သည် သင်္ချာဂဏန်း ၂ / ခုနှစ် ဖြစ်သည်)။",
+                        $"အမေးကိန်းညွှန်းပုဒ် ('{fixedBh}')", "PRON", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အပြောအသံထွက်အတိုင်း 'ဘယ်နှစ်~' ဟု စသတ်မထည့်ရဘဲ 'ဘယ်နှ~' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း ('ဘယ်နှ~' အမေးပုဒ် စံသတ်ပုံ)");
                 }
             }
         }

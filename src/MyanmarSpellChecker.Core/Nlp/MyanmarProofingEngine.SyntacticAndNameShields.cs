@@ -1794,66 +1794,107 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                     if (prevWord.Length > 0 || nextWord.Length > 0)
                     {
+                        string prevStem = StripAttachedCaseOrPluralParticle(prevWord);
+                        string nextStem = StripAttachedCaseOrPluralParticle(nextWord);
                         string topRep0 = iss.Suggestions[0].Replacement;
-                        int topBg = (prevWord.Length > 0 ? _trie.GetBigramCount(prevWord, topRep0) : 0) +
-                                    (nextWord.Length > 0 ? _trie.GetBigramCount(topRep0, nextWord) : 0);
 
-                        if (topBg == 0)
+                        // Check if an alternative Official Thatpon suggestion forms an attested lexical compound across space
+                        // with the particle-stripped neighbor (e.g. 'စပွဲ ပေါ်မှာ' -> 'စားပွဲ' + 'ပေါ်' = 'စားပွဲပေါ်', beating 'စစ်ပွဲ')
+                        bool topSpaceCompound =
+                            (prevStem.Length >= 2 && _trie.ContainsExactWord(prevStem + topRep0)) ||
+                            (nextStem.Length >= 2 && _trie.ContainsExactWord(topRep0 + nextStem));
+
+                        if (!topSpaceCompound)
                         {
-                            MyanmarUposTag prevTag = prevWord.Length > 0
-                                ? MyanmarCompactLanguageModel.ResolveWordUposTag(prevWord, _trie)
-                                : MyanmarUposTag.Boundary;
-                            MyanmarUposTag nextTag = nextWord.Length > 0
-                                ? MyanmarCompactLanguageModel.ResolveWordUposTag(nextWord, _trie)
-                                : MyanmarUposTag.Boundary;
-
-                            MyanmarUposTag topTag = MyanmarCompactLanguageModel.ResolveWordUposTag(topRep0, _trie);
-                            double topPosLog = MyanmarCompactLanguageModel.GetPosBigramLogProb(prevTag, topTag) +
-                                               MyanmarCompactLanguageModel.GetPosBigramLogProb(topTag, nextTag);
-                            double topCombined = iss.Suggestions[0].Score + topPosLog * 0.25;
-
-                            int bestCandIdx = -1;
-                            double bestCandCombined = topCombined + 2.4;
-                            int maxInspect = Math.Min(5, iss.Suggestions.Count);
-
-                            for (int c = 1; c < maxInspect; c++)
+                            int maxSpaceCheck = Math.Min(5, iss.Suggestions.Count);
+                            for (int c = 1; c < maxSpaceCheck; c++)
                             {
-                                if (iss.Suggestions[0].Score - iss.Suggestions[c].Score > 2.8)
-                                    continue;
-                                string candRep = iss.Suggestions[c].Replacement;
-                                if (string.IsNullOrEmpty(candRep))
+                                var candObj = iss.Suggestions[c];
+                                if (!candObj.IsOfficialThatpon || iss.Suggestions[0].Score - candObj.Score > 7.5)
                                     continue;
                                 if (origHasClosedCoda && topKeepsClosedCoda &&
-                                    candRep.IndexOf('\u103A') < 0 && candRep.IndexOf('\u1036') < 0)
-                                {
-                                    continue;
-                                }
-
-                                int lBg = prevWord.Length > 0 ? _trie.GetBigramCount(prevWord, candRep) : 0;
-                                int rBg = nextWord.Length > 0 ? _trie.GetBigramCount(candRep, nextWord) : 0;
-                                if (lBg + rBg < 6)
+                                    candObj.Replacement.IndexOf('\u103A') < 0 && candObj.Replacement.IndexOf('\u1036') < 0)
                                     continue;
 
-                                MyanmarUposTag cTag = MyanmarCompactLanguageModel.ResolveWordUposTag(candRep, _trie);
-                                double cPosLog = MyanmarCompactLanguageModel.GetPosBigramLogProb(prevTag, cTag) +
-                                                 MyanmarCompactLanguageModel.GetPosBigramLogProb(cTag, nextTag);
-                                double bgBoost = (lBg > 0 ? Math.Log(lBg + 1.0) * 1.45 : 0.0) +
-                                                 (rBg > 0 ? Math.Log(rBg + 1.0) * 1.45 : 0.0);
-                                double candCombined = iss.Suggestions[c].Score + bgBoost + cPosLog * 0.28;
-
-                                if (candCombined > bestCandCombined)
+                                if ((prevStem.Length >= 2 && _trie.ContainsExactWord(prevStem + candObj.Replacement)) ||
+                                    (nextStem.Length >= 2 && _trie.ContainsExactWord(candObj.Replacement + nextStem)))
                                 {
-                                    bestCandCombined = candCombined;
-                                    bestCandIdx = c;
+                                    candObj.Score = iss.Suggestions[0].Score + 2.2;
+                                    iss.Suggestions.RemoveAt(c);
+                                    iss.Suggestions.Insert(0, candObj);
+                                    promotedByCompound = true;
+                                    break;
                                 }
                             }
+                        }
 
-                            if (bestCandIdx > 0)
+                        if (!promotedByCompound)
+                        {
+                            int topBg = (prevWord.Length > 0 ? _trie.GetBigramCount(prevWord, topRep0) : 0) +
+                                        (nextWord.Length > 0 ? _trie.GetBigramCount(topRep0, nextWord) : 0) +
+                                        (prevStem != prevWord && prevStem.Length > 0 ? _trie.GetBigramCount(prevStem, topRep0) : 0) +
+                                        (nextStem != nextWord && nextStem.Length > 0 ? _trie.GetBigramCount(topRep0, nextStem) : 0);
+
+                            if (topBg == 0)
                             {
-                                var promoted = iss.Suggestions[bestCandIdx];
-                                promoted.Score = iss.Suggestions[0].Score + 2.0;
-                                iss.Suggestions.RemoveAt(bestCandIdx);
-                                iss.Suggestions.Insert(0, promoted);
+                                MyanmarUposTag prevTag = prevWord.Length > 0
+                                    ? MyanmarCompactLanguageModel.ResolveWordUposTag(prevWord, _trie)
+                                    : MyanmarUposTag.Boundary;
+                                MyanmarUposTag nextTag = nextWord.Length > 0
+                                    ? MyanmarCompactLanguageModel.ResolveWordUposTag(nextWord, _trie)
+                                    : MyanmarUposTag.Boundary;
+
+                                MyanmarUposTag topTag = MyanmarCompactLanguageModel.ResolveWordUposTag(topRep0, _trie);
+                                double topPosLog = MyanmarCompactLanguageModel.GetPosBigramLogProb(prevTag, topTag) +
+                                                   MyanmarCompactLanguageModel.GetPosBigramLogProb(topTag, nextTag);
+                                double topCombined = iss.Suggestions[0].Score + topPosLog * 0.25;
+
+                                int bestCandIdx = -1;
+                                double bestCandCombined = topCombined + 2.4;
+                                int maxInspect = Math.Min(5, iss.Suggestions.Count);
+
+                                for (int c = 1; c < maxInspect; c++)
+                                {
+                                    double maxGap = iss.Suggestions[c].IsOfficialThatpon ? 4.8 : 2.8;
+                                    if (iss.Suggestions[0].Score - iss.Suggestions[c].Score > maxGap)
+                                        continue;
+                                    string candRep = iss.Suggestions[c].Replacement;
+                                    if (string.IsNullOrEmpty(candRep))
+                                        continue;
+                                    if (origHasClosedCoda && topKeepsClosedCoda &&
+                                        candRep.IndexOf('\u103A') < 0 && candRep.IndexOf('\u1036') < 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    int lBg = (prevWord.Length > 0 ? _trie.GetBigramCount(prevWord, candRep) : 0) +
+                                              (prevStem != prevWord && prevStem.Length > 0 ? _trie.GetBigramCount(prevStem, candRep) : 0);
+                                    int rBg = (nextWord.Length > 0 ? _trie.GetBigramCount(candRep, nextWord) : 0) +
+                                              (nextStem != nextWord && nextStem.Length > 0 ? _trie.GetBigramCount(candRep, nextStem) : 0);
+                                    if (lBg + rBg < 6)
+                                        continue;
+
+                                    MyanmarUposTag cTag = MyanmarCompactLanguageModel.ResolveWordUposTag(candRep, _trie);
+                                    double cPosLog = MyanmarCompactLanguageModel.GetPosBigramLogProb(prevTag, cTag) +
+                                                     MyanmarCompactLanguageModel.GetPosBigramLogProb(cTag, nextTag);
+                                    double bgBoost = (lBg > 0 ? Math.Log(lBg + 1.0) * 1.45 : 0.0) +
+                                                     (rBg > 0 ? Math.Log(rBg + 1.0) * 1.45 : 0.0);
+                                    double candCombined = iss.Suggestions[c].Score + bgBoost + cPosLog * 0.28;
+
+                                    if (candCombined > bestCandCombined)
+                                    {
+                                        bestCandCombined = candCombined;
+                                        bestCandIdx = c;
+                                    }
+                                }
+
+                                if (bestCandIdx > 0)
+                                {
+                                    var promoted = iss.Suggestions[bestCandIdx];
+                                    promoted.Score = iss.Suggestions[0].Score + 2.0;
+                                    iss.Suggestions.RemoveAt(bestCandIdx);
+                                    iss.Suggestions.Insert(0, promoted);
+                                }
                             }
                         }
                     }
@@ -1895,6 +1936,24 @@ namespace MyanmarSpellChecker.Core.Nlp
             while (p < text.Length && text[p] >= '\u1000' && text[p] <= '\u103F' && (p - start) < 18)
                 p++;
             return UnicodeNormalizer.NormalizeCanonicalOrder(text.Substring(start, p - start));
+        }
+
+        private static readonly string[] AttachedNeighborParticles =
+        {
+            "များကို", "တွေကို", "တို့ကို", "များတွင်", "တွေမှာ", "တွင်", "မှာ", "၌", "ကို", "အား", "မှ", "သို့", "နှင့်", "နှင့်", "နဲ့", "က", "၏", "ရဲ့", "များ", "တွေ", "တို့"
+        };
+
+        private static string StripAttachedCaseOrPluralParticle(string word)
+        {
+            if (string.IsNullOrEmpty(word) || word.Length < 4)
+                return word;
+            for (int i = 0; i < AttachedNeighborParticles.Length; i++)
+            {
+                string sfx = AttachedNeighborParticles[i];
+                if (word.Length > sfx.Length + 1 && word.EndsWith(sfx, StringComparison.Ordinal))
+                    return word.Substring(0, word.Length - sfx.Length);
+            }
+            return word;
         }
 
         private bool CandidateFormsContextCompound(string cand, string left1, string left2, string right1, string right2)

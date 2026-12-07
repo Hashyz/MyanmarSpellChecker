@@ -74,7 +74,7 @@ namespace MyanmarSpellChecker.Core.Nlp
 
         // Permissive informal/colloquial/classical orthographic variants tolerated ONLY in ColloquialPermissive mode (or quoted speech)
         private static readonly HashSet<string> PermissiveColloquialExactWords = BuildNormalizedPermissiveSet(
-            "ကျနော်", "ကျမ", "ဒါပေမယ့်", "သို့ပေမယ့်", "ပေမယ့်", "လဲ", "ဆော့ဝဲလ်", "ဟာ့ဒ်ဝဲလ်",
+            "ကျနော်", "ကျနော့်", "ကျနော်တို့", "ကျမ", "ကျမတို့", "ဒါပေမယ့်", "သို့ပေမယ့်", "ပေမယ့်", "လဲ", "ဆော့ဝဲလ်", "ဟာ့ဒ်ဝဲလ်",
             "ဗွီဒီယို", "ကုတင်", "ပုဇွန်", "ယောကျာ်း", "အဓိပ္ပါယ်", "အဓိပ္ပါယ်ရ", "သပ္ပါယ်", "ပဋိစ္စသမုပ္ပါဒ်", "သမုပ္ပါဒ်", "ဒွာရ");
 
         private static HashSet<string> BuildNormalizedPermissiveSet(params string[] words)

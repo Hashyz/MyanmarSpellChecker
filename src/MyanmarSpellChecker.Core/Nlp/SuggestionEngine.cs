@@ -869,10 +869,13 @@ namespace MyanmarSpellChecker.Core.Nlp
                     if (dist <= anchorCap)
                     {
                         double freqBonus = Math.Min(8.5, Math.Log10(entry.Frequency + 1) * 2.5);
-                        double thatponBonus = entry.IsOfficialThatpon ? 1.5 : 0.0;
+                        double thatponBonus = entry.IsOfficialThatpon
+                            ? 1.5
+                            : (!string.Equals(entry.PosTag, "LOAN", StringComparison.OrdinalIgnoreCase) && entry.Frequency < 10 ? -1.8 : 0.0);
                         double profileBonus = SharesExactToneAndMedialProfile(lookalikeFixed, entry.Word) ? 3.8 : 0.0;
                         double anchorBonus = ComputeMultiSyllablePreservationBonus(lookalikeFixed, spanSyllables, entry.Word);
-                        double score = Math.Max(68.0, 91.0 - dist * 8.0 + freqBonus + thatponBonus + profileBonus + anchorBonus);
+                        double spokenPrefBonus = ComputeSpokenPhonologyPreferenceBonus(lookalikeFixed, spanSyllables, entry.Word);
+                        double score = Math.Max(68.0, 91.0 - dist * 8.0 + freqBonus + thatponBonus + profileBonus + anchorBonus + spokenPrefBonus);
                         AddOrUpdateEnrichedCandidate(results, rawTrimmed, entry.Word, score);
                     }
                 }
@@ -1679,6 +1682,55 @@ namespace MyanmarSpellChecker.Core.Nlp
             double bonus = 2.4;
             if (query[0] == candidate[0])
                 bonus += 0.8;
+            return bonus;
+        }
+
+        private static double ComputeSpokenPhonologyPreferenceBonus(string query, List<string> querySyls, string candidate)
+        {
+            if (querySyls.Count < 2 || query.Length < 3 || candidate.Length <= query.Length)
+                return 0.0;
+
+            double bonus = 0.0;
+
+            // Signal 1A: Sesquisyllabic weak-schwa [Cə-] reduction on 1st syllable ('စပွဲ -> စားပွဲ' over killed-stop 'စစ်ပွဲ', 'ပကန် -> ပန်းကန်')
+            string s0 = querySyls[0];
+            string sLast = querySyls[querySyls.Count - 1];
+            if (s0.Length == 1 && sLast.Length >= 2 &&
+                candidate[0] == s0[0] &&
+                candidate.EndsWith(sLast, StringComparison.Ordinal))
+            {
+                List<string> cSyls = MyanmarSyllableBreaker.BreakIntoSyllables(candidate, isPreNormalized: true);
+                if (cSyls.Count == querySyls.Count && cSyls[0].Length >= 2)
+                {
+                    string c0 = cSyls[0];
+                    bool hasKilledStop = c0[c0.Length - 1] == '\u103A' &&
+                                         (c0[c0.Length - 2] == '\u1000' || c0[c0.Length - 2] == '\u1005' ||
+                                          c0[c0.Length - 2] == '\u1010' || c0[c0.Length - 2] == '\u1015');
+                    if (!hasKilledStop)
+                        bonus += 4.6;
+                }
+            }
+
+            // Signal 1B: Omitted geminated/homorganic Pali stack ('ပတမြား -> ပတ္တမြား', 'တကသိုလ် -> တက္ကသိုလ်', 'ပစည်း -> ပစ္စည်း')
+            if (candidate.IndexOf('\u1039') > 0 && query.IndexOf('\u1039') < 0)
+            {
+                for (int i = 1; i < candidate.Length - 1; i++)
+                {
+                    if (candidate[i] == '\u1039')
+                    {
+                        string collapsed = UnicodeNormalizer.NormalizeCanonicalOrder(
+                            candidate.Substring(0, i - 1) + candidate.Substring(i + 1));
+                        string collapsedKeepFirst = UnicodeNormalizer.NormalizeCanonicalOrder(
+                            candidate.Substring(0, i) + candidate.Substring(i + 2));
+                        if (collapsed == query || collapsedKeepFirst == query)
+                        {
+                            bonus += 5.2;
+                            break;
+                        }
+                    }
+                }
+            }
+
             return bonus;
         }
 
