@@ -73,6 +73,40 @@ namespace MyanmarSpellChecker.Core.Nlp
             @"(?<![\u1000-\u103F])(?<Full>ဘယ်နှစ်(?<Clf>ယောက်|ဦး|ခု|ကောင်|ခါ|ကြိမ်|မျိုး|ချက်|ထည်|စီး|လုံး|ချောင်း|ရွက်|အုပ်|ပွဲ|ခွက်|ပြား|နာရီ|မိနစ်|ရက်|လ|ပတ်))(?![\u1000-\u103F])",
             RegexOptions.Compiled);
 
+        // Spoken voicing of polite auxiliary 'ပါ' -> 'ဘာ' before sentence-final verb markers ('လေးစားဘာသည် / ဟုတ်ဘာတယ် -> ပါသည် / ပါတယ်')
+        private static readonly Regex SpokenVoicedPoliteBarPattern = new Regex(
+            @"(?<=[\u1000-\u103F][ \t]?)(?<!(?:ဒါ|အဲဒါ|သည်ဟာ)[ \t]+)(?<Target>ဘာ)(?=(?:သည်|တယ်|မည်|မယ်|ပြီ|နဲ့)(?:\s|$|[။၊?!]))",
+            RegexOptions.Compiled);
+
+        // Temporal 'ever since': '~ကတဲက' -> '~ကတည်းက' ('မနေ့ကတဲက', 'အစကတဲက')
+        private static readonly Regex TemporalKataeKaPattern = new Regex(
+            @"(?<=[\u1000-\u103F])(?<Target>ကတဲက)(?=\s|$|[။၊])",
+            RegexOptions.Compiled);
+
+        // Restrictive 'only one': 'တစ် + [CountClassifier] + ထဲ' before non-spatial predicates ('တစ်ခုထဲ ကျန်သည် -> တစ်ခုတည်း')
+        private static readonly Regex RestrictiveTaitClassifierHtaePattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>တစ်(?<Clf>ခု|မျိုး|ကြိမ်|ခါ|ယောက်|ဦး|ကောင်|စီး|လုံး|ချက်|နည်း|ဖက်)ထဲ)(?!\s*(?:သို့|မှ|တွင်|မှာ|၌|ဝင်|ထည့်|ထည့်|ချ|ပစ်|နှစ်|မြှုပ်|ရှိ[ \t]+[\u1000-\u103F]))(?=\s|$|[။၊])",
+            RegexOptions.Compiled);
+
+        // Affirmative restrictive emphasis 'ပဲ' vs negative 'ဘဲ' ('ဒါဘဲ / သူဘဲ / ဒီလိုဘဲ / အခုဘဲ -> ~ပဲ')
+        private static readonly Regex AffirmativeEmphasisBaePattern = new Regex(
+            @"(?<=(?<![\u1000-\u103F])(?:ဒါ|အဲဒါ|သည်ဟာ|ဒီဟာ|သူ|ငါ|မင်း|ကျွန်တော်|ကျွန်မ|ဒီလို|အဲဒီလို|ဒီမှာ|အဲဒီမှာ|အခု|ယခု|ဒီနေ့)[ \t]?)(?<Target>ဘဲ)(?=\s|$|[။၊?!])",
+            RegexOptions.Compiled);
+
+        // Adverbial '[Stem] + အလျောက်' ('according to / naturally / automatically') vs noun 'အလျှောက်' ('plea') & spatial 'တစ်လျှောက် / အလျားအလျှောက်'
+        private static readonly Regex AdverbialAhLyaukGluedPattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Full>(?<Stem>အလို|အထိုက်|သဘာဝ|ဆန္ဒ|ထုံးစံ|ဓမ္မတာ|အကြောင်း|အခါ|အချိန်|အခြေအနေ|စိတ်|သဘော|ဉာဏ်|ဝသီ|ဗီဇ|အရှိန်|ကံ|အသက်အရွယ်|အသက်|အရွယ်|ရာထူး|တာဝန်|ဥပဒေ|အခွင့်)အလျှောက်)(?![\u1000-\u103F])",
+            RegexOptions.Compiled);
+
+        private static readonly Regex AdverbialAhLyaukSpacedPattern = new Regex(
+            @"(?<=(?<![\u1000-\u103F])(?:အလို|အထိုက်|သဘာဝ|ဆန္ဒ|ထုံးစံ|ဓမ္မတာ|အကြောင်း|အခါ|အချိန်|အခြေအနေ|စိတ်|သဘော|ဉာဏ်|ဝသီ|ဗီဇ|အရှိန်|ကံ|အသက်အရွယ်|အသက်|အရွယ်|ရာထူး|တာဝန်|ဥပဒေ|အခွင့်)[ \t]+)(?<Target>အလျှောက်)(?![\u1000-\u103F])",
+            RegexOptions.Compiled);
+
+        // Standalone polite response 'ဟုတ်ကဲ့' ('ဟုကဲ့ / ဟုတ်ဂဲ့ -> ဟုတ်ကဲ့', never matching glued '~ဟုကဲ့ရဲ့')
+        private static readonly Regex IsolatedHoteKaePattern = new Regex(
+            @"(?<![\u1000-\u103F])(?<Target>ဟုကဲ့|ဟုတ်ဂဲ့)(?=\s|$|[။၊?!])",
+            RegexOptions.Compiled);
+
         // High-precision corpus word-order, syllable-spaced omission & intruder adverb repairs
         private static readonly (string Trigger, Regex Pattern, string Replacement, ProofingIssueType Type, string Cue, string Reason)[] V82CorpusPrecisionRules =
         {
@@ -497,6 +531,125 @@ namespace MyanmarSpellChecker.Core.Nlp
                         $"အမေးကိန်းညွှန်းပုဒ် ('{fixedBh}')", "PRON", true,
                         "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အပြောအသံထွက်အတိုင်း 'ဘယ်နှစ်~' ဟု စသတ်မထည့်ရဘဲ 'ဘယ်နှ~' ဟု ရေးသားရသည်။",
                         "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း ('ဘယ်နှ~' အမေးပုဒ် စံသတ်ပုံ)");
+                }
+            }
+
+            // 11. Everyday Particle, Discourse & Adverbial Homophone Rules ('ဘာသည်->ပါသည်', 'ကတဲက->ကတည်းက', 'တစ်ခုထဲ->တစ်ခုတည်း', 'ဒါဘဲ->ဒါပဲ', 'အလျှောက်->အလျောက်')
+            if (ContainsMm(text, mmMask, "ဘာ"))
+            {
+                foreach (Match mBar in SpokenVoicedPoliteBarPattern.Matches(text))
+                {
+                    Group g = mBar.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "ပါ",
+                        ProofingIssueType.SpellingError,
+                        "ယဉ်ကျေးမှုပြ ကြိယာအကူပစ္စည်းတွင် ပစောက်ဖြင့် 'ပါ' ('ပါသည် / ပါတယ်') ဟု ရေးသားရမည် (အသံထွက်အတိုင်း 'ဘာ' ဟု မရေးရပါ)။",
+                        "ယဉ်ကျေးမှုပြပစ္စည်း ('~ပါ')", "PART", true,
+                        "ကြိယာနောက်နှင့် ဝါကျအဆုံးသတ်ဝိဘတ်ရှေ့၌ လိုက်သော ယဉ်ကျေးမှုပြပစ္စည်းကို 'ပါ' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာအဖွဲ့ မြန်မာသဒ္ဒါ (ကြိယာအကူပစ္စည်း 'ပါ')");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "ကတဲက"))
+            {
+                foreach (Match mKt in TemporalKataeKaPattern.Matches(text))
+                {
+                    Group g = mKt.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "ကတည်းက",
+                        ProofingIssueType.SpellingError,
+                        "အချိန်အစပြုရာပြ ပစ္စည်းတွဲတွင် ညကြီးသတ်ဖြင့် 'ကတည်းက' ဟု ရေးသားရမည် ('ကတဲက' မဟုတ်ပါ)။",
+                        "အချိန်အစပြပစ္စည်း ('~ကတည်းက')", "PART", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အချိန်ကာလအစကို ညွှန်းဆိုရာတွင် 'ကတည်းက' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း ('ကတည်းက' စံသတ်ပုံ)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "တစ်") && ContainsMm(text, mmMask, "ထဲ"))
+            {
+                foreach (Match mTc in RestrictiveTaitClassifierHtaePattern.Matches(text))
+                {
+                    Group g = mTc.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedTc = "တစ်" + mTc.Groups["Clf"].Value + "တည်း";
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedTc,
+                        ProofingIssueType.SpellingError,
+                        $"တစ်ခုသာရှိကြောင်း ကန့်သတ်အနက်ပြရာတွင် '{fixedTc}' ('တည်း') ဟု ရေးသားရမည် ('ထဲ' သည် အတွင်း၌ဟူသော နေရာပြအနက် ဖြစ်သည်)။",
+                        $"ကန့်သတ်အနက်ပြပုဒ် ('{fixedTc}')", "ADV", true,
+                        "သင်္ချာဂဏန်း (၁) နှင့် မျိုးပြပစ္စည်းနောက်တွင် ကန့်သတ်အနက် ('only one') ဖော်ပြရာ၌ 'တည်း' ကို သုံးရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (တည်း နှင့် ထဲ ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "ဘဲ"))
+            {
+                foreach (Match mAf in AffirmativeEmphasisBaePattern.Matches(text))
+                {
+                    Group g = mAf.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "ပဲ",
+                        ProofingIssueType.SpellingError,
+                        "အငြင်းပုဒ် 'မ-' မပါသော အလေးအနက်ပြ/ကန့်သတ်ပြ ပစ္စည်းတွင် ပစောက်ဖြင့် 'ပဲ' ('ဒါပဲ / သူပဲ') ဟု ရေးသားရမည် ('ဘဲ' ကို 'မ...ဘဲ' ၌သာ သုံးသည်)။",
+                        "အလေးအနက်ပြပစ္စည်း ('~ပဲ')", "PART", true,
+                        "မြန်မာသဒ္ဒါစည်းမျဉ်းအရ အငြင်းကြိယာ 'မ...ဘဲ' မှတစ်ပါး နာမ်/နာမ်စားနောက်လိုက် အလေးအနက်ပြပစ္စည်းကို 'ပဲ' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာအဖွဲ့ မြန်မာသဒ္ဒါ (ပဲ နှင့် ဘဲ ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "အလျှောက်"))
+            {
+                foreach (Match mAlG in AdverbialAhLyaukGluedPattern.Matches(text))
+                {
+                    Group g = mAlG.Groups["Full"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    string fixedAlG = mAlG.Groups["Stem"].Value + "အလျောက်";
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, fixedAlG,
+                        ProofingIssueType.SpellingError,
+                        $"'အလိုအလျောက် / ထုံးစံအလျောက် / သဘာဝအလျောက်' အနက်တွင် ဟထိုးမပါဘဲ '{fixedAlG}' ဟု ရေးသားရမည် ('တစ်လျှောက်' နှင့် 'အတင်အလျှောက်' ၌သာ ဟထိုးပါသည်)။",
+                        $"အလျော်အညီ ('{fixedAlG}')", "ADV", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အကြောင်းအားလျော်စွာ ဖြစ်ပေါ်သည့်အနက်၌ 'အလျောက်' (ဟထိုးမပါ) ကို သုံးရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (အလျောက် နှင့် တစ်လျှောက် ခွဲထားစံနှုန်း)");
+                }
+
+                foreach (Match mAlS in AdverbialAhLyaukSpacedPattern.Matches(text))
+                {
+                    Group g = mAlS.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "အလျောက်",
+                        ProofingIssueType.SpellingError,
+                        "'အလိုအလျောက် / ထုံးစံအလျောက် / သဘာဝအလျောက်' အနက်တွင် ဟထိုးမပါဘဲ 'အလျောက်' ဟု ရေးသားရမည် ('တစ်လျှောက်' နှင့် 'အတင်အလျှောက်' ၌သာ ဟထိုးပါသည်)။",
+                        "အလျော်အညီ ('အလျောက်')", "PART", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အကြောင်းအားလျော်စွာ ဖြစ်ပေါ်သည့်အနက်၌ 'အလျောက်' (ဟထိုးမပါ) ကို သုံးရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း (အလျောက် နှင့် တစ်လျှောက် ခွဲထားစံနှုန်း)");
+                }
+            }
+
+            if (ContainsMm(text, mmMask, "ဟုကဲ့") || ContainsMm(text, mmMask, "ဟုတ်ဂဲ့"))
+            {
+                foreach (Match mHk in IsolatedHoteKaePattern.Matches(text))
+                {
+                    Group g = mHk.Groups["Target"];
+                    if (!g.Success || OverlapsExistingIssue(issues, g.Index, g.Length))
+                        continue;
+                    AddGrammarOrSpellingIssue(
+                        issues, g.Index, g.Length, g.Value, "ဟုတ်ကဲ့",
+                        ProofingIssueType.SpellingError,
+                        "ရိုသေလေးစားစွာ ဝန်ခံဖြေကြားသည့် စကားလုံးကို တဝမ်းပူသတ်နှင့် ကကြီးဖြင့် 'ဟုတ်ကဲ့' ဟု ရေးသားရမည်။",
+                        "ဝန်ခံဖြေကြားပုဒ် ('ဟုတ်ကဲ့')", "PART", true,
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်းအရ အပြောအသံထွက်အတိုင်း 'ဟုကဲ့ / ဟုတ်ဂဲ့' ဟု မရေးရဘဲ 'ဟုတ်ကဲ့' ဟု ရေးသားရသည်။",
+                        "မြန်မာစာလုံးပေါင်းသတ်ပုံကျမ်း ('ဟုတ်ကဲ့' စံသတ်ပုံ)");
                 }
             }
         }

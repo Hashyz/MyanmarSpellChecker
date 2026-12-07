@@ -246,7 +246,7 @@ namespace MyanmarSpellChecker.Core.Nlp
 
                 bool w1IsNominalPrefixA = w1.NormText == "အ";
                 bool w1IsWordInitial = i == 0 || wordTokens[i - 1].EndIndex != w1.StartIndex;
-                bool allowWordInitialRoot = w1IsWordInitial && (w1.NormText == "ပါ" || w1.NormText == "စေ");
+                bool allowWordInitialRoot = w1IsWordInitial && (w1.NormText == "ပါ" || w1.NormText == "စေ" || w1.NormText == "ကို");
                 if (!w1IsNominalPrefixA && !allowWordInitialRoot &&
                     (ProtectedFunctionWords.Contains(w1.NormText) || GenericSyntacticParticles.Contains(w1.NormText)))
                 {
@@ -914,12 +914,119 @@ namespace MyanmarSpellChecker.Core.Nlp
             // 1F. Generalized Syllable-Aligned Strict Homophone & Burmese Post-Sonorant Voicing-Sandhi Compound Matcher
             //     Covers middle-syllable slips (အသုတ်စုံ -> အသုပ်စုံ), post-nasal/post-vocalic voicing sandhi (ပန်ဂါ -> ပန်ကာ,
             //     မုန့်ဒီ -> မုန့်တီ, ကော်မဒီ -> ကော်မတီ, ပါဒီ -> ပါတီ, စေဒီ -> စေတီ), and loanwords (ဟန်ဘာကာ -> ဟမ်ဘာဂါ).
-            if (best == null)
+            if (best == null && w1.NormText != "ကို")
             {
                 best = TryFindPhonologicalCompoundSlip(text, trie, w1, wLast, totalSyls, combinedNorm, isFullStandaloneClause);
             }
 
+            // 1G. Six-Pattern Multi-Syllable Orthographic Probes:
+            //     (a) Word-initial 'ကို-' -> 'ကိုယ်-' on >=3-syllable body/self compounds (ကိုဝန်ဆောင် -> ကိုယ်ဝန်ဆောင်, ကိုစားလှယ် -> ကိုယ်စားလှယ်)
+            //     (b) Leading 1-syllable coda slip (ရှုပ်ချ -> ရှုတ်ချ, ရုပ်တရက် -> ရုတ်တရက်)
+            //     (c) Vowel-length (-ိ↔-ီ, -ု↔-ူ) & medial aspiration (-ှ) slips on >=3-syllable or high-authority compounds (စိစဉ် -> စီစဉ်, အမီသဟဲ -> အမှီသဟဲ, လေပြည်လေညှင်း -> လေပြည်လေညင်း)
+            if (best == null)
+            {
+                best = TryFindSixPatternOrthographicCompoundSlip(trie, w1, wLast, winTokens, totalSyls, leftPartNorm, rightPartNorm, combinedNorm, isFullStandaloneClause);
+            }
+
             return best;
+        }
+
+        private static DictionaryEntry? TryFindSixPatternOrthographicCompoundSlip(
+            MyanmarTrie trie,
+            ClauseWordToken w1,
+            ClauseWordToken wLast,
+            int winTokens,
+            int totalSyls,
+            string leftPartNorm,
+            string rightPartNorm,
+            string combinedNorm,
+            bool isFullStandaloneClause)
+        {
+            DictionaryEntry? best = null;
+
+            // (a) Word-initial 'ကို' -> 'ကိုယ်' on >=3-syllable OfficialThatpon compounds
+            if (w1.NormText == "ကို")
+            {
+                if (totalSyls >= 3)
+                {
+                    string afterKo = combinedNorm.Substring(w1.NormText.Length);
+                    PickBestOfficialEntry(trie, "ကိုယ်" + afterKo, minFreq: 5, ref best);
+                }
+                return best;
+            }
+
+            if (w1.NormText == "အ" || w1.NormText == "မ")
+                return null;
+
+            int minPartFreq = Math.Min(trie.GetWordFrequency(w1.NormText), trie.GetWordFrequency(wLast.NormText));
+            int reqFreq = totalSyls >= 3
+                ? (isFullStandaloneClause ? 2 : 10)
+                : (isFullStandaloneClause ? 5 : Math.Max(45, minPartFreq * 3));
+
+            // (b) Leading 1-syllable homophonous coda variants (e.g. ရှုပ်ချ -> ရှုတ်ချ, ရုပ်တရက် -> ရုတ်တရက်)
+            if (winTokens == 2 && w1.SyllableCount == 1)
+            {
+                foreach (string leftVar in EnumerateHomophonousCodaVariants(w1.NormText))
+                {
+                    PickBestOfficialEntry(trie, leftVar + rightPartNorm, minFreq: reqFreq, ref best);
+                }
+            }
+
+            // (c) Vowel-length (-ိ↔-ီ, -ု↔-ူ) & medial aspiration (-ှ) single-edit probes on w1 or wLast
+            if (best == null && (totalSyls >= 3 || isFullStandaloneClause))
+            {
+                foreach (string vRight in EnumerateVowelLengthAndAspirationVariants(rightPartNorm))
+                {
+                    PickBestOfficialEntry(trie, leftPartNorm + vRight, minFreq: reqFreq, ref best);
+                }
+                if (best == null && winTokens == 2)
+                {
+                    foreach (string vLeft in EnumerateVowelLengthAndAspirationVariants(w1.NormText))
+                    {
+                        PickBestOfficialEntry(trie, vLeft + rightPartNorm, minFreq: reqFreq, ref best);
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static IEnumerable<string> EnumerateVowelLengthAndAspirationVariants(string part)
+        {
+            if (string.IsNullOrEmpty(part) || part.Length < 2)
+                yield break;
+
+            if (part.IndexOf('\u102D') >= 0 && part.IndexOf('\u102F') < 0 && part.IndexOf('\u103A') < 0)
+                yield return part.Replace('\u102D', '\u102E');
+            if (part.IndexOf('\u102E') >= 0)
+                yield return part.Replace('\u102E', '\u102D');
+            if (part.IndexOf('\u102F') >= 0 && part.IndexOf('\u102D') < 0 && part.IndexOf('\u103A') < 0)
+                yield return part.Replace('\u102F', '\u1030');
+            if (part.IndexOf('\u1030') >= 0)
+                yield return part.Replace('\u1030', '\u102F');
+
+            int hIdx = part.IndexOf('\u103E');
+            if (hIdx > 0)
+            {
+                yield return UnicodeNormalizer.NormalizeCanonicalOrder(part.Remove(hIdx, 1));
+            }
+            else
+            {
+                // Add aspiration 'ှ' on sonorants မ/န/ည/င/လ/ရ/ဝ/ယ
+                for (int i = 0; i < part.Length; i++)
+                {
+                    char c = part[i];
+                    if ((c == '\u1019' || c == '\u1014' || c == '\u100A' || c == '\u1004' ||
+                         c == '\u101C' || c == '\u101B' || c == '\u101D' || c == '\u101A') &&
+                        (i == 0 || part[i - 1] != '\u103A'))
+                    {
+                        int ins = i + 1;
+                        while (ins < part.Length && (part[ins] == '\u103B' || part[ins] == '\u103C' || part[ins] == '\u103D'))
+                            ins++;
+                        yield return UnicodeNormalizer.NormalizeCanonicalOrder(part.Insert(ins, "\u103E"));
+                    }
+                }
+            }
         }
 
         private static DictionaryEntry? TryFindPhonologicalCompoundSlip(
@@ -1246,6 +1353,14 @@ namespace MyanmarSpellChecker.Core.Nlp
                 core = syl.Substring(0, syl.Length - 1);
             }
 
+            if (core.Length >= 2 && core[core.Length - 1] == '\u1036') // -ံ -> -န်, -မ်
+            {
+                string anusvaraStem = core.Substring(0, core.Length - 1);
+                yield return anusvaraStem + "\u1014\u103A" + tone;
+                yield return anusvaraStem + "\u1019\u103A" + tone;
+                yield break;
+            }
+
             if (core.Length < 2 || core[core.Length - 1] != '\u103A')
                 yield break;
 
@@ -1274,6 +1389,16 @@ namespace MyanmarSpellChecker.Core.Nlp
             else if (coda == '\u1009') // -ဉ် -> -င်
             {
                 yield return stem + "\u1004\u103A" + tone;
+            }
+            else if (coda == '\u1014') // -န် -> -မ်, -ံ
+            {
+                yield return stem + "\u1019\u103A" + tone;
+                yield return stem + "\u1036" + tone;
+            }
+            else if (coda == '\u1019') // -မ် -> -န်, -ံ
+            {
+                yield return stem + "\u1014\u103A" + tone;
+                yield return stem + "\u1036" + tone;
             }
         }
 

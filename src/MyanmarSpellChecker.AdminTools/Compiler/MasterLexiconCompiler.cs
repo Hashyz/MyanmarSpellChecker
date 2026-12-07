@@ -3330,6 +3330,112 @@ namespace MyanmarSpellChecker.AdminTools.Compiler
                 Console.WriteLine("  - M3 Orthographic Shadow Audit: pruned " + shadowedCrowdTypos.Count + " crowd/corpus-shadowed typos.");
             }
 
+            // M4. Strict Homophone / Aspiration / Geminate-Stack Crowd-Shadow Audit
+            //     Prunes low-frequency (<= 15) non-Official crowd/Wiktionary entries (even with auto-synthesized glosses)
+            //     that collide in strict homophone + aspiration + geminate key with an OfficialThatpon headword
+            //     (e.g. သံဓိဌာန် vs သန္နိဋ္ဌာန်, လေညှင်း vs လေညင်း, ကုန်ထုပ်ပစ္စည်း vs ကုန်ထုတ်ပစ္စည်း, ကဗလီ vs ကပ္ပလီ),
+            //     while preserving domain terms, PROPN, LOAN, and compositional [OfficialWord1]+[OfficialWord2] compounds.
+            var m4OfficialBuckets = new Dictionary<string, List<EntryItem>>(StringComparer.Ordinal);
+            Regex m4GemRx = new Regex(@"(?<!\u1004\u103A)([\u1000-\u1020])\u1039[\u1000-\u1020]", RegexOptions.Compiled);
+            Func<string, string> computeM4Key = w =>
+            {
+                string collapsed = m4GemRx.Replace(w, "$1").Replace("\u103E", string.Empty);
+                return MyanmarSpellChecker.Core.Nlp.MyanmarTrie.ComputeStrictHomophoneKey(collapsed);
+            };
+
+            foreach (var kv in map)
+            {
+                if (!kv.Value.IsOfficialThatpon || kv.Value.PosTag == "PROPN")
+                    continue;
+                int sc = CountSyllables(kv.Key);
+                if (sc < 2)
+                    continue;
+                string m4k = sc.ToString(CultureInfo.InvariantCulture) + "|" + computeM4Key(kv.Key);
+                List<EntryItem> mList;
+                if (!m4OfficialBuckets.TryGetValue(m4k, out mList))
+                {
+                    mList = new List<EntryItem>(2);
+                    m4OfficialBuckets[m4k] = mList;
+                }
+                mList.Add(kv.Value);
+            }
+
+            var m4Pruned = new List<string>();
+            foreach (var kv in map)
+            {
+                EntryItem cand = kv.Value;
+                if (cand.IsOfficialThatpon || cand.Frequency > 15 ||
+                    cand.PosTag == "PROPN" || cand.PosTag == "LOAN" || cand.PosTag == "PART" ||
+                    cand.PosTag == "ENCYC" || cand.PosTag == "PROV")
+                {
+                    continue;
+                }
+                string note = cand.UsageNote ?? string.Empty;
+                if (note.IndexOf("နယ်ပယ်:", StringComparison.Ordinal) >= 0)
+                    continue;
+
+                int sc = CountSyllables(cand.Word);
+                if (sc < 2)
+                    continue;
+
+                bool isProductiveOrTwoOfficial = false;
+                for (int sx = 0; sx < productiveDerivSuffixes.Length; sx++)
+                {
+                    string suf = productiveDerivSuffixes[sx];
+                    if (cand.Word.Length > suf.Length + 1 && cand.Word.EndsWith(suf, StringComparison.Ordinal) &&
+                        officialThatponSet.Contains(cand.Word.Substring(0, cand.Word.Length - suf.Length)))
+                    {
+                        isProductiveOrTwoOfficial = true;
+                        break;
+                    }
+                }
+                if (!isProductiveOrTwoOfficial)
+                {
+                    for (int cut = 1; cut <= cand.Word.Length - 1; cut++)
+                    {
+                        char nextCh = cand.Word[cut];
+                        if (nextCh < '\u1000' || nextCh > '\u102A')
+                            continue;
+                        if (officialThatponSet.Contains(cand.Word.Substring(0, cut)) &&
+                            officialThatponSet.Contains(cand.Word.Substring(cut)))
+                        {
+                            isProductiveOrTwoOfficial = true;
+                            break;
+                        }
+                    }
+                }
+                if (isProductiveOrTwoOfficial)
+                    continue;
+
+                string m4k = sc.ToString(CultureInfo.InvariantCulture) + "|" + computeM4Key(cand.Word);
+                List<EntryItem> offMatches;
+                if (!m4OfficialBuckets.TryGetValue(m4k, out offMatches))
+                    continue;
+
+                for (int oi = 0; oi < offMatches.Count; oi++)
+                {
+                    EntryItem off = offMatches[oi];
+                    if (off.Word == cand.Word)
+                        continue;
+                    if (off.Frequency >= Math.Max(3, cand.Frequency * 2) || (cand.Frequency <= 1 && off.Frequency >= 1))
+                    {
+                        m4Pruned.Add(cand.Word);
+                        break;
+                    }
+                }
+            }
+
+            for (int mi = 0; mi < m4Pruned.Count; mi++)
+            {
+                string bad = m4Pruned[mi];
+                map.Remove(bad);
+                homographEntries.RemoveAll(h => h.Word == bad);
+            }
+            if (m4Pruned.Count > 0)
+            {
+                Console.WriteLine("  - M4 Strict Phonetic/Aspiration Crowd-Shadow Audit: pruned " + m4Pruned.Count + " shadowed non-official typos.");
+            }
+
             // N. Parse All Unconditional Orthography, Loanword, Medial, Compound & Typo Rules
             var extraYamlRules = new List<RuleItem>();
             ParseSimpleCorrectionYaml(Path.Combine(sourcesDir, "rules", "loan_word_corrections.yaml"), "မွေးစားဝေါဟာရ", map, officialThatponSet, extraYamlRules);

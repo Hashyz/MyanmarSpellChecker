@@ -343,6 +343,27 @@ namespace MyanmarSpellChecker.Core.Nlp
                     {
                         return true;
                     }
+                    // Also shield whole-word compound typos (e.g. 'ရုပ်တရက် -> ရုတ်တရက်', 'ပတမြား -> ပတ္တမြား') so 'တ + Classifier' never slices them into 'ရုပ်တစ်ရက်'!
+                    if (trie.TryGetWrongFormRule(spanStem, out var wfRule) &&
+                        wfRule.CorrectForm.IndexOf("တစ်", StringComparison.Ordinal) < 0)
+                    {
+                        return true;
+                    }
+                    int spanSylCount = r - l + 1;
+                    if (spanSylCount >= 3)
+                    {
+                        var strictHomos = trie.LookupStrictHomophones(spanStem);
+                        for (int hi = 0; hi < strictHomos.Count; hi++)
+                        {
+                            var sh = strictHomos[hi];
+                            if (sh.IsOfficialThatpon &&
+                                sh.SyllableCount == spanSylCount &&
+                                sh.Word.IndexOf("တစ်", StringComparison.Ordinal) < 0)
+                            {
+                                return true;
+                            }
+                        }
+                    }
                 }
 
                 if (taSylIdx - l >= 1)

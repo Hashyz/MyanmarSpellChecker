@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.92.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.93.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.92.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.92.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.92", "1.0.91.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.92.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.91.0", "1.0.92.0"));
-            Assert.Equal("v1.0.92", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.92.0"));
+            Assert.Equal("1.0.93.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.93.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.93", "1.0.92.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.93.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.93.0"));
+            Assert.Equal("v1.0.93", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.93.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5222,6 +5222,72 @@ namespace MyanmarSpellChecker.Core.Tests
             // 3. Clean cooking/nominalized 'ချက်ခြင်း' & year quantifier 'ဘယ်နှစ်နှစ်' must NOT false-positive
             Assert.Empty(formalEngine.CheckText("သောက်ရေကို စနစ်တကျ ကြိုချက်ခြင်းဖြင့် ရောဂါကာကွယ်နိုင်သည်။", cacheParagraph: false));
             Assert.Empty(standardEngine.CheckText("ထမင်း ချက်ခြင်းသည် နေ့စဉ်အလုပ်ဖြစ်သည်။", cacheParagraph: false));
+        }
+
+        [Fact]
+        public void V93_M4CrowdShadowSanitizerSixPatternCompoundsAndParticleDiscourseSuite_Gate()
+        {
+            string dbPath = TestPaths.EncryptedDbPath;
+            var repo = new EncryptedDictionaryRepository(dbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+
+            var casualEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.ColloquialPermissive);
+            var standardEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.GeneralStandard);
+            var formalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. M4 Crowd-Shadow Purge + MCF/MLC ခွဲထား Common Mistake Suite + Sub-Span Numeral Shield ('ရုပ်တရက် -> ရုတ်တရက်', never 'ရုပ်တစ်ရက်'!)
+            (string Input, string ExpectedWrong, string ExpectedTop1)[] allModeCases =
+            {
+                ("သံဓိဋ္ဌာန် ချမှတ်သည်။", "သံဓိဋ္ဌာန်", "သန္နိဋ္ဌာန်"),
+                ("သံဓိဌာန် ချမှတ်သည်။", "သံဓိဌာန်", "သန္နိဋ္ဌာန်"),
+                ("ရုပ်တရက် ထွက်ပြေးသည်။", "ရုပ်တရက်", "ရုတ်တရက်"),
+                ("ရှုပ်ချ ကန့်ကွက်သည်။", "ရှုပ်ချ", "ရှုတ်ချ"),
+                ("စိစဉ် ဆောင်ရွက်သည်။", "စိစဉ်", "စီစဉ်"),
+                ("ရန်ညှိုး ထားရှိသည်။", "ရန်ညှိုး", "ရန်ငြိုး"),
+                ("အမှီလိုက် နိုင်သည်။", "အမှီလိုက်", "အမီလိုက်"),
+                ("အမီသဟဲ ပြုသည်။", "အမီသဟဲ", "အမှီသဟဲ"),
+                ("ဂတိဂဝတ် ပြုသည်။", "ဂတိဂဝတ်", "ကတိကဝတ်"),
+                ("လေပြည်လေညှင်း တိုက်ခတ်သည်။", "လေပြည်လေညှင်း", "လေပြည်လေညင်း"),
+                ("လက်သမ်း နှင့် လက်မ။", "လက်သမ်း", "လက်သန်း"),
+                ("ကိုဝန်ဆောင် မိခင်။", "ကိုဝန်ဆောင်", "ကိုယ်ဝန်ဆောင်"),
+                ("လေးစားဘာသည်။", "ဘာ", "ပါ"),
+                ("ဟုတ်ဘာတယ်။", "ဘာ", "ပါ"),
+                ("မနေ့ကတဲက ရောက်နေတယ်။", "ကတဲက", "ကတည်းက"),
+                ("တစ်ခုထဲ ကျန်တယ်။", "တစ်ခုထဲ", "တစ်ခုတည်း"),
+                ("ဒါဘဲ ပြောချင်တယ်။", "ဘဲ", "ပဲ"),
+                ("ထုံးစံအလျှောက် ဆောင်ရွက်သည်။", "ထုံးစံအလျှောက်", "ထုံးစံအလျောက်"),
+                ("သဘာဝ အလျှောက် ဖြစ်ပေါ်သည်။", "အလျှောက်", "အလျောက်"),
+                ("ဟုကဲ့ ခင်ဗျာ။", "ဟုကဲ့", "ဟုတ်ကဲ့")
+            };
+
+            foreach (var (input, expectedWrong, expectedTop1) in allModeCases)
+            {
+                foreach (var engine in new[] { casualEngine, standardEngine })
+                {
+                    var issues = engine.CheckText(input, cacheParagraph: false);
+                    Assert.True(
+                        issues.Any(i =>
+                            UnicodeNormalizer.NormalizeCanonicalOrder(i.OriginalText) == UnicodeNormalizer.NormalizeCanonicalOrder(expectedWrong) &&
+                            i.Suggestions.Count > 0 &&
+                            UnicodeNormalizer.NormalizeCanonicalOrder(i.Suggestions[0].Replacement) == UnicodeNormalizer.NormalizeCanonicalOrder(expectedTop1)),
+                        $"Mode={engine.StyleMode}: Expected '{expectedWrong}' -> #1 '{expectedTop1}' on '{input}', got [{string.Join("; ", issues.Select(x => $"{x.OriginalText}=>{x.Suggestions.FirstOrDefault()?.Replacement}"))}]");
+                }
+            }
+
+            // 2. Mode-aware chat slang ('သယ်ရင်း', 'ဘလို'): allowed in Casual mode, converted in Standard & Official modes
+            Assert.Empty(casualEngine.CheckText("သယ်ရင်း ဘလို နေလဲ။", cacheParagraph: false));
+
+            var stdSlang = standardEngine.CheckText("သယ်ရင်း ဘလို နေလဲ။", cacheParagraph: false);
+            Assert.Contains(stdSlang, i => i.OriginalText == "သယ်ရင်း" && i.Suggestions[0].Replacement == "သူငယ်ချင်း");
+            Assert.Contains(stdSlang, i => i.OriginalText == "ဘလို" && i.Suggestions[0].Replacement == "ဘယ်လို");
+
+            // 3. Spatial 'ထဲ' ('အိတ်တစ်ခုထဲ ထည့်သည်'), spatial 'တစ်လျှောက်', legal noun 'အတင်အလျှောက်', quotative 'ဟုကဲ့ရဲ့', temporal 'အမီ' & Buddhist 'ဂတိငါးပါး' must have ZERO false positives
+            Assert.Empty(formalEngine.CheckText("အိတ်တစ်ခုထဲ ထည့်ထားသည်။", cacheParagraph: false));
+            Assert.Empty(formalEngine.CheckText("လမ်းတစ်လျှောက် သွားလာကြသည်။", cacheParagraph: false));
+            Assert.Empty(formalEngine.CheckText("အတင်အလျှောက် ကောင်းမွန်သည်။", cacheParagraph: false));
+            Assert.Empty(formalEngine.CheckText("လူမိုက်ဟုကဲ့ရဲ့သည်။", cacheParagraph: false));
+            Assert.Empty(formalEngine.CheckText("သတ်မှတ်ချိန်အမီ ပြီးစီးစေရန် ဆောင်ရွက်မည်။", cacheParagraph: false));
+            Assert.Empty(formalEngine.CheckText("ဂတိငါးပါး နှင့် သံသရာ။", cacheParagraph: false));
         }
     }
 }
