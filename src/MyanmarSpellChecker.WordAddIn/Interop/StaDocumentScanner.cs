@@ -376,6 +376,8 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     {
                         if (_underlineManager.SuppressBuiltInEnglishSquigglesOnRangeOnce(doc, content, 0, 0, Math.Max(1, content.End)))
                             anyChanged = true;
+                        if (_underlineManager.SilenceBuiltInWordProofingErrorsOnMyanmarTokens(doc))
+                            anyChanged = true;
                         return;
                     }
 
@@ -401,6 +403,9 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                         }
                         catch { }
                     }
+
+                    if (_underlineManager.SilenceBuiltInWordProofingErrorsOnMyanmarTokens(doc))
+                        anyChanged = true;
                 });
 
                 if (anyChanged)
@@ -3234,6 +3239,11 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                                 break;
                         }
                     });
+                }
+
+                if (_underlineManager.SilenceBuiltInWordProofingErrorsOnMyanmarTokens(job.Document))
+                {
+                    anyChanged = true;
                 }
 
                 if (anyChanged)

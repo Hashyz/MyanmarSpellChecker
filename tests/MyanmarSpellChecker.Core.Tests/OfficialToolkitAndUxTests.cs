@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.95.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.96.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.95.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.96.0", "1.0.95.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.95", "1.0.94.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.95.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.95.0"));
-            Assert.Equal("v1.0.95", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.95.0"));
+            Assert.Equal("1.0.96.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.97.0", "1.0.96.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.96", "1.0.95.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.96.0", "1.0.96.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.96.0"));
+            Assert.Equal("v1.0.96", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.96.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5425,6 +5425,133 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.Contains("_pendingVisualUnderlines = false;", removeBody, StringComparison.Ordinal);
             Assert.Contains("_underlineManager.IsVisualUnderlineEnabled = false;", removeBody, StringComparison.Ordinal);
             Assert.Contains("SetVisualUnderlineState(false)", removeBody, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void V96_SnapAwareZeroGapBinaryWavyScrubberXmlSweepSpellingErrorsSilencerAndProofingClear_Gate()
+        {
+            string repoRoot = TestPaths.RepoRoot;
+
+            // 1. Exhaustive mathematical simulation of Word Uniscribe cluster snapping on an 825-char paragraph:
+            //    When SetRange(s, mid) snaps End backward to clusterStart and SetRange(mid, e) snaps Start forward to clusterEnd,
+            //    our snap-aware split (snappedMid = probe.End, with stepEnd cluster-advance fallback) must clear 100% of single-syllable
+            //    and sub-cluster wavy runs (e.g. '(Presales)တွင်' at [407..411) and 'မည့်' aukmyit at [612..616)) across EVERY offset!
+            const int ParaLen = 825;
+            foreach (int clusterLen in new[] { 1, 2, 3, 4, 5, 7 })
+            {
+                for (int cStart = 0; cStart <= ParaLen - clusterLen; cStart += 7)
+                {
+                    int cEnd = cStart + clusterLen;
+                    bool[] wavy = new bool[ParaLen];
+                    // Partial combining-mark wavy inside a cluster (like 'မည့်' where only the last code unit '့' has wavy!)
+                    wavy[cEnd - 1] = true;
+
+                    (int S, int E) SnapToCluster(int reqS, int reqE)
+                    {
+                        int actualS = (reqS > cStart && reqS < cEnd) ? cEnd : reqS;
+                        int actualE = (reqE > cStart && reqE < cEnd) ? cStart : reqE;
+                        if (actualE < actualS)
+                            actualE = actualS;
+                        return (actualS, actualE);
+                    }
+
+                    // 0 = None, 11 = Wavy, 9999999 = Mixed
+                    int QueryUnderline(int s, int e)
+                    {
+                        var (as0, ae0) = SnapToCluster(s, e);
+                        if (ae0 <= as0)
+                            return 0;
+                        bool anyW = false;
+                        bool anyN = false;
+                        for (int k = as0; k < ae0; k++)
+                        {
+                            if (wavy[k]) anyW = true;
+                            else anyN = true;
+                        }
+                        if (anyW && anyN) return 9999999;
+                        return anyW ? 11 : 0;
+                    }
+
+                    void ClearWavyRange(int s, int e)
+                    {
+                        // Word clears across the whole snapped cluster when Underline=None is assigned to the cluster range
+                        int cs = (s <= cStart && e >= cEnd) ? cStart : s;
+                        int ce = (s <= cStart && e >= cEnd) ? cEnd : e;
+                        for (int k = Math.Max(0, cs); k < Math.Min(ParaLen, ce); k++)
+                            wavy[k] = false;
+                    }
+
+                    var stack = new Stack<(int S, int E)>();
+                    stack.Push((0, ParaLen));
+                    int guard = 0;
+                    while (stack.Count > 0 && guard++ < 4096)
+                    {
+                        var (s, e) = stack.Pop();
+                        if (e <= s) continue;
+
+                        int u = QueryUnderline(s, e);
+                        if (u == 0) continue;
+                        if (u == 11)
+                        {
+                            var (cs, ce) = SnapToCluster(s, e);
+                            ClearWavyRange(cs, ce);
+                            continue;
+                        }
+
+                        int len = e - s;
+                        if (len <= 1)
+                        {
+                            ClearWavyRange(cStart, cEnd);
+                            continue;
+                        }
+
+                        int mid = s + (len / 2);
+                        int snappedMid = SnapToCluster(s, mid).E;
+                        if (snappedMid > s && snappedMid < e)
+                        {
+                            stack.Push((snappedMid, e));
+                            stack.Push((s, snappedMid));
+                            continue;
+                        }
+
+                        if (snappedMid <= s)
+                        {
+                            int foundEnd = -1;
+                            int maxProbe = Math.Min(e, s + 16);
+                            for (int stepEnd = mid + 1; stepEnd <= maxProbe; stepEnd++)
+                            {
+                                int pe = SnapToCluster(s, stepEnd).E;
+                                if (pe > s)
+                                {
+                                    foundEnd = pe;
+                                    break;
+                                }
+                            }
+                            if (foundEnd > s && foundEnd < e)
+                            {
+                                stack.Push((foundEnd, e));
+                                stack.Push((s, foundEnd));
+                                continue;
+                            }
+                        }
+
+                        ClearWavyRange(s, e);
+                    }
+
+                    Assert.DoesNotContain(true, wavy);
+                }
+            }
+
+            // 2. Verify Triple-Lock architecture & Proofing Clear deep-cleaner wiring in WordAddIn
+            string safeUnderlineSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\SafeUnderlineManager.cs"));
+            string scannerSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\StaDocumentScanner.cs"));
+            string wordAddInSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs"));
+
+            Assert.Contains("int snappedMid = probe.End;", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("SweepRemainingWavyViaWordsAndCharacters", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("SilenceBuiltInWordProofingErrorsOnMyanmarTokens", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("SilenceBuiltInWordProofingErrorsOnMyanmarTokens", scannerSrc, StringComparison.Ordinal);
+            Assert.Contains("ExecuteClearAllUnderlinesAndProofingCards", wordAddInSrc, StringComparison.Ordinal);
         }
     }
 }

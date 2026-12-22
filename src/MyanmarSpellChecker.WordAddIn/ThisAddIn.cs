@@ -1088,15 +1088,7 @@ namespace MyanmarSpellChecker.WordAddIn
             ctrl.RequestApplyDockedBatch += approved => ApplyWordApprovedBatch(_wordApp?.ActiveDocument, ctrl, approved);
             ctrl.RequestPopOutDockedChecklist += entries =>
                 OpenOrUpdateWordModelessReviewStudio(_wordApp?.ActiveDocument, _activeReviewFilterMode, ctrl, entries, forceFloating: true);
-            ctrl.RequestClearUnderlines += () =>
-            {
-                if (_wordApp?.ActiveDocument != null)
-                {
-                    _underlineManager?.StripAllProofingUnderlines(_wordApp.ActiveDocument);
-                    _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(_wordApp.ActiveDocument);
-                    _documentScanner?.ClearCachedIssues(_wordApp.ActiveDocument);
-                }
-            };
+            ctrl.RequestClearUnderlines += () => ExecuteClearAllUnderlinesAndProofingCards();
             ctrl.RequestLicenseDialog += ShowLicenseDialog;
             ctrl.RequestSelectIssueInDocument += item => _underlineManager?.SelectAndScrollToIssue(item);
             ctrl.RequestApplySuggestion += (item, replacement) =>
@@ -1493,6 +1485,32 @@ namespace MyanmarSpellChecker.WordAddIn
                     : UiLocalizer.Pick(
                         "◌ Page wavy underlines hidden for this session — Proofing cards remain 100% active.",
                         "◌ ယခုအကြိမ်အတွက် စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများကို ဖျောက်ထားလိုက်ပါပြီ — စစ်ဆေးရေးကတ်များ ဆက်လက်အလုပ်လုပ်ပါသည်။"));
+        }
+
+        private void ExecuteClearAllUnderlinesAndProofingCards()
+        {
+            if (_wordApp == null) return;
+            Word.Document? doc = _wordApp.ActiveDocument;
+            if (doc == null) return;
+
+            ToolkitActionSummary res = _toolkitService.CleanAllWavyUnderlinesInDocument(
+                _wordApp,
+                doc,
+                _underlineManager,
+                selectionOnly: false);
+
+            _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(doc);
+            _documentScanner?.ClearCachedIssues(doc);
+
+            var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: false);
+            ctrl?.ShowToastBanner(
+                res.ChangedCount > 0
+                    ? UiLocalizer.Pick(
+                        $"✓ Cleared {res.ChangedCount:N0} wavy underline span(s) across the document and reset Proofing cards.",
+                        $"✓ စာတမ်းရှိ မျဉ်းလှိုင်း ({res.ChangedCount:N0}) နေရာလုံးကို ဖယ်ရှားပြီး စစ်ဆေးရေးစာရင်းကို ရှင်းလင်းပြီးပါပြီ။")
+                    : UiLocalizer.Pick(
+                        "✓ Cleared proofing underlines and reset Proofing cards.",
+                        "✓ စစ်ဆေးရေး မျဉ်းလှိုင်းများနှင့် စာရင်းကို ရှင်းလင်းပြီးပါပြီ။"));
         }
 
         private void ExecuteToolkitRemoveAllWavyUnderlines(bool selectionOnly)
@@ -3036,19 +3054,7 @@ namespace MyanmarSpellChecker.WordAddIn
 
         public void OnRibbonClearUnderlines(Office.IRibbonControl control)
         {
-            AddInDiagnostics.SafeExecute("OnRibbonClearUnderlines", () =>
-            {
-                if (_wordApp?.ActiveDocument != null)
-                {
-                    _underlineManager?.StripAllProofingUnderlines(_wordApp.ActiveDocument);
-                    _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(_wordApp.ActiveDocument);
-                    _documentScanner?.ClearCachedIssues(_wordApp.ActiveDocument);
-                    var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: false);
-                    ctrl?.ShowToastBanner(UiLocalizer.Pick(
-                        "✓ Cleared temporary proofing underlines.",
-                        "စစ်ဆေးရေး မျဉ်းလှိုင်းများကို ဖယ်ရှားပြီးပါပြီ။"));
-                }
-            });
+            AddInDiagnostics.SafeExecute("OnRibbonClearUnderlines", ExecuteClearAllUnderlinesAndProofingCards);
         }
 
         public void OnRibbonOpenLicense(Office.IRibbonControl control)

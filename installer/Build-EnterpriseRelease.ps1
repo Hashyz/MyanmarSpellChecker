@@ -390,7 +390,15 @@ if (Test-Path $setupOutDir) { Remove-Item -Path $setupOutDir -Recurse -Force -Er
 New-Item -ItemType Directory -Path $setupOutDir -Force | Out-Null
 & dotnet build (Join-Path $repoRoot "src\MyanmarSpellChecker.Setup\MyanmarSpellChecker.Setup.csproj") -c Release -o $setupOutDir /p:DebugType=none /p:DebugSymbols=false --no-incremental
 if ($LASTEXITCODE -ne 0) { throw "Single-file Setup.exe compilation failed." }
-[System.IO.File]::Copy((Join-Path $setupOutDir "MyanmarSpellChecker-Setup.exe"), $setupOutExe, $true)
+Get-ChildItem -Path $artifactsDir -Filter "MyanmarSpellChecker-Setup.exe.old.*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$builtSetupExe = Join-Path $setupOutDir "MyanmarSpellChecker-Setup.exe"
+try {
+    [System.IO.File]::Copy($builtSetupExe, $setupOutExe, $true)
+} catch {
+    $staleSetupExe = "$setupOutExe.old.$([Guid]::NewGuid().ToString('N').Substring(0, 6))"
+    [System.IO.File]::Move($setupOutExe, $staleSetupExe)
+    [System.IO.File]::Copy($builtSetupExe, $setupOutExe, $true)
+}
 Remove-Item -Path $setupOutDir -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path $payloadZipPath -Force -ErrorAction SilentlyContinue
 
