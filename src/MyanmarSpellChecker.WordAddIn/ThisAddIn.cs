@@ -1500,6 +1500,14 @@ namespace MyanmarSpellChecker.WordAddIn
             if (_wordApp == null) return;
             Word.Document? doc = _wordApp.ActiveDocument;
 
+            // 1. Automatically switch Page Underlines to HIDDEN so neither active typos nor typing/Scan Doc draw wavy lines
+            //    until the user explicitly clicks "Show Wavy Underlines"!
+            _pendingVisualUnderlines = false;
+            if (_underlineManager != null)
+            {
+                _underlineManager.IsVisualUnderlineEnabled = false;
+            }
+
             var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: true);
             ToolkitActionSummary res = _toolkitService.CleanAllWavyUnderlinesInDocument(
                 _wordApp,
@@ -1511,6 +1519,13 @@ namespace MyanmarSpellChecker.WordAddIn
             {
                 _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(doc);
             }
+
+            foreach (var kv in _windowTaskPanes.Values)
+            {
+                try { kv.Control.SetVisualUnderlineState(false); } catch { }
+            }
+            _ribbonUi?.InvalidateControl("BtnToggleVisualUnderlines");
+            _ribbonUi?.InvalidateControl("ChkShowWavyUnderlines");
 
             ctrl?.ShowToastBanner(res.UserMessage, res.Success);
         }

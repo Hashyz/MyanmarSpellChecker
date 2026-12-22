@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.94.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.95.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.94.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.94.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.94", "1.0.93.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.94.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.94.0"));
-            Assert.Equal("v1.0.94", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.94.0"));
+            Assert.Equal("1.0.95.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.96.0", "1.0.95.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.95", "1.0.94.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.95.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.95.0"));
+            Assert.Equal("v1.0.95", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.95.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5360,6 +5360,71 @@ namespace MyanmarSpellChecker.Core.Tests
 
             Assert.Contains("id='BtnRibbonRemoveStuckWavy'", wordAddInSrc, StringComparison.Ordinal);
             Assert.Contains("OnRibbonRemoveStuckWavy", wordAddInSrc, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void V95_ClusterSafeMyanmarSpanExtractionDirectBinaryWavyScrubberAndAutoHiddenOneClickCleaner_Gate()
+        {
+            string repoRoot = TestPaths.RepoRoot;
+
+            // 1. Cluster-safe NoProofing span extraction on exact 800+ char mixed English/Myanmar report paragraphs:
+            //    Must NEVER slice a Myanmar syllable cluster in half (e.g. 'စုစုပေါင်းငွေ' must never split into '...ငွ' + 'ေ')!
+            string[] reportParagraphs =
+            {
+                "၁။\tမြန်မာ-တရုတ် ရင်းနှီးမြှုပ်နှံမှုနှင့် ကုန်သွယ်မှုပြပွဲ-၂၀၂၆ သည် ၂၀၂၆ ခုနှစ်၊ ဒီဇင်ဘာလ ၂၀ ရက်တွင် ပြီးဆုံးခဲ့သဖြင့် အရောင်းပိတ်ခဲ့သော်လည်း ပြပွဲပြုလုပ်ခဲ့သည့် (၅)ရက်တာကာလ အတွင်း တရုတ်နိုင်ငံပြခန်းများမှ အဝယ်ပြေစာ ထုတ်ယူထားသူများက ၂၀၂၆ ခုနှစ်၊ ဒီဇင်ဘာလ ၂၁ ရက် ဘဏ်ဖွင့်ချိန်အတွင်း SHWE Bank အကောင့်၏ Departmental Store(DS) သို့ ပစ္စည်းယူ ငွေအကြေပေးချေမှုဖြင့် ကျပ် ၁,၂၈၁.၆၀ သန်း၊ ကြိုတင်မှာဝယ်မှု(Presales)တွင် ကုန်ပစ္စည်း၏ မူလအသားတင် တန်ဖိုး ကျပ် ၉၆,၅၆၂.၁၇ သန်း မှာယူခဲ့ပြီး ကြိုတင်ငွေအဖြစ် မူလအသားတင် တန်ဖိုး၏ ၁၀% နှင့် အထက်ပေးချေမှုမှာ ကျပ် ၂၁,၈၄၇.၀၂ သန်း ဖြစ်ကြောင်း၊ ပြပွဲပထမနေ့မှ ယနေ့အထိ စုစုပေါင်းငွေ အကြေပေးချေမှု ကျပ် ၃၇,၃၄၇.၂၉ သန်းနှင့် ကြိုတင်မှာဝယ်မှု(Presales) တွင် ကုန်ပစ္စည်းမူလ အသားတင်တန်ဖိုး ကျပ် ၆၂၈,၇၃၄.၃၄ သန်း ဖြစ်သဖြင့် စုစုပေါင်း ရောင်းချရမှု တန်ဖိုးမှာ ကျပ် ၆၆၆,၀၈၁.၆၃ သန်း ဖြစ်ကြောင်းသိရှိရပါသည်။",
+                "၂။\tမြန်မာ-တရုတ် ရင်းနှီးမြှုပ်နှံမှုနှင့် ကုန်သွယ်မှုပြပွဲ-၂၀၂၆ တွင် တရုတ်နိုင်ငံလျှပ်စစ်သုံး မော်တော်ယာဉ် (EV)ကုမ္ပဏီများက ပြခန်းပေါင်း ၁၂ ခန်း၊ လျှပ်စစ်သုံးမော်တော်ယာဉ်(EV) အမျိုးအစား ၁၇ မျိုး၊ အစီးရေ ၄၄၀ စီး ရောင်းချပေးရန် စီစဉ်ခဲ့ကြောင်း၊ အစီးရေ ၃၃၀ စီးအား B2C စနစ်ဖြင့်လည်းကောင်း၊ အစီးရေ ၁၁၀ စီးအား B2B စနစ်ဖြင့်လည်းကောင်း၊ ဒီဂျစ်တယ်စနစ်ဖြင့် မဲဖောက်ရောင်းချပေးမည်ဖြစ်ကြောင်း ၁၉-၁၂-၂၀၂၆ ရက်တွင် ကြေငြာခဲ့သဖြင့် ဝယ်ယူလိုသူများ အနေဖြင့် ၂၀-၁၂-၂၀၂၆ ရက် ၁၂၀၀ အချိန်နောက်ဆုံးထား စာရင်းပေးသွင်းခဲ့ကြကြောင်း၊ B2C စနစ်ဖြင့်ရောင်းချမည့် (EV) ၃၃၀ စီးအတွက် ၂၀-၁၂-၂၀၂၆ ရက် ၁၉၀၀ အချိန်မှ ၂၁-၁၂-၂၀၂၆ ရက် ၀၈၀၀ အချိန်အထိ ဒီဂျစ်တယ်စနစ်ဖြင့် မဲနှိုက်ပေးခဲ့ရာ မဲပေါက်သူ ၃၂၈ ဦး ဝယ်ယူခွင့် ရရှိခဲ့ကြောင်း၊ ကျန် ၂ စီးမှာ တရုတ်နိုင်ငံလျှပ်စစ်သုံး မော်တော်ယာဉ် (EV) Mini Bus အမျိုးအစားအား ဝယ်ယူရန် စာရင်းပေးသွင်းမှုမရှိသဖြင့် မဲစနစ်တွင် ပါဝင်ခြင်းမရှိကြောင်း။"
+            };
+
+            foreach (string para in reportParagraphs)
+            {
+                var spans = MyanmarProofingSpanExtractor.ExtractNonLatinMyanmarSpans(para);
+                Assert.NotEmpty(spans);
+
+                foreach (var sp in spans)
+                {
+                    Assert.True(sp.Length <= 198, $"Expected cluster-safe span <= 198 chars (under Word 255-char Find cap), got {sp.Length}");
+                    Assert.False(
+                        MyanmarProofingSpanExtractor.IsMyanmarClusterContinuation(para, sp.Start),
+                        $"Span [{sp.Text}] started mid-cluster at index {sp.Start} ('{para[sp.Start]}')!");
+                    int endIdx = sp.Start + sp.Length;
+                    if (endIdx < para.Length)
+                    {
+                        Assert.False(
+                            MyanmarProofingSpanExtractor.IsMyanmarClusterContinuation(para, endIdx),
+                            $"Span [{sp.Text}] sliced mid-cluster right before index {endIdx} ('{para[endIdx]}')!");
+                    }
+                }
+
+                for (int idx = 0; idx < para.Length; idx++)
+                {
+                    if (MyanmarProofingSpanExtractor.IsMyanmarScriptCodePoint(para[idx]))
+                    {
+                        Assert.Contains(spans, sp => idx >= sp.Start && idx < sp.Start + sp.Length);
+                    }
+                    else if (MyanmarProofingSpanExtractor.IsLatinLetter(para[idx]))
+                    {
+                        Assert.DoesNotContain(spans, sp => idx >= sp.Start && idx < sp.Start + sp.Length);
+                    }
+                }
+            }
+
+            // 2. Direct Binary-Subdivision Wavy Scrubber (zero Word.Find format-only search!) + Auto-HIDDEN 1-Click Cleaner
+            string safeUnderlineSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\SafeUnderlineManager.cs"));
+            string wordAddInSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs"));
+
+            Assert.DoesNotContain("find.Font.Underline", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ScrubMixedWindowByParagraphsDirect", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ScrubMixedParagraphBinaryDirect", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("RangeContainsWavyUnderlineOpenXml", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("IsPreservedUserUnderlineStyle", safeUnderlineSrc, StringComparison.Ordinal);
+
+            // Red 1-Click Remove button automatically transitions Page Underlines to HIDDEN and keeps Scan Doc / Review & Fix hidden
+            int removeIdx = wordAddInSrc.IndexOf("private void ExecuteToolkitRemoveAllWavyUnderlines", StringComparison.Ordinal);
+            Assert.True(removeIdx > 0);
+            string removeBody = wordAddInSrc.Substring(removeIdx, Math.Min(1400, wordAddInSrc.Length - removeIdx));
+            Assert.Contains("_pendingVisualUnderlines = false;", removeBody, StringComparison.Ordinal);
+            Assert.Contains("_underlineManager.IsVisualUnderlineEnabled = false;", removeBody, StringComparison.Ordinal);
+            Assert.Contains("SetVisualUnderlineState(false)", removeBody, StringComparison.Ordinal);
         }
     }
 }

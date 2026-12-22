@@ -856,11 +856,11 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     ChangedCount = removedSpans,
                     UserMessage = removedSpans > 0
                         ? UiLocalizer.Pick(
-                            $"✓ Removed {removedSpans:N0} red/blue/amber/purple wavy underline span(s) in {scopeLabelEn} — heading Single/Double underlines & hyperlinks preserved (press Ctrl+S to save clean file, or Ctrl+Z to undo).",
-                            $"✓ {scopeLabelMm} ရှိ မျဉ်းလှိုင်း ({removedSpans:N0}) နေရာကို အပြီးဖယ်ရှားပြီးပါပြီ — ခေါင်းစဉ် မျဉ်းဖြောင့်/မျဉ်းနှစ်ကြောင်းနှင့် Link များ မပျက်စီးပါ (Ctrl+S နှိပ်၍ သိမ်းနိုင်သည် / Ctrl+Z ပြန်ဆုတ်နိုင်သည်)။")
+                            $"✓ Removed {removedSpans:N0} wavy underline span(s) in {scopeLabelEn} and set Page Underlines to HIDDEN — page stays 100% clean (press Ctrl+S to save, or click [● Show Wavy Underlines] anytime).",
+                            $"✓ {scopeLabelMm} ရှိ မျဉ်းလှိုင်း ({removedSpans:N0}) နေရာလုံးကို အပြီးဖယ်ရှားပြီး မျဉ်းလှိုင်းဖျောက်စနစ် (HIDDEN) သို့ ပြောင်းထားပါပြီ — Ctrl+S နှိပ်၍ အသန့်သိမ်းနိုင်သည် (ပြန်ပြလိုပါက [● မျဉ်းလှိုင်းများ ပြန်ပြမည်] ကိုနှိပ်ပါ)။")
                         : UiLocalizer.Pick(
-                            $"✓ Zero wavy underlines found in {scopeLabelEn} — already 100% clean.",
-                            $"✓ {scopeLabelMm} တွင် ဖယ်ရှားရန် မျဉ်းလှိုင်း လုံးဝမရှိပါ — ၁၀၀% သန့်စင်ပြီး ဖြစ်ပါသည်။")
+                            $"✓ Page Underlines set to HIDDEN — zero wavy underlines remain in {scopeLabelEn} (click [● Show Wavy Underlines] anytime to turn lines back on).",
+                            $"✓ မျဉ်းလှိုင်းဖျောက်စနစ် (HIDDEN) သို့ ပြောင်းထားပါပြီ — {scopeLabelMm} တွင် မျဉ်းလှိုင်း လုံးဝမကျန်ရှိတော့ပါ။")
                 };
             }
             catch (Exception ex)

@@ -1353,14 +1353,17 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                 ScrubCoalescedMainStoryIntervals(doc, touchedMainIntervals);
 
-                foreach (var rem in items.Where(i => !i.IsResolved && i.TargetRange != null))
+                if (IsVisualUnderlineEnabled)
                 {
-                    try
+                    foreach (var rem in items.Where(i => !i.IsResolved && i.TargetRange != null))
                     {
-                        rem.TargetRange!.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
-                        rem.TargetRange!.Font.UnderlineColor = GetUnderlineColorForIssue(rem.Issue);
+                        try
+                        {
+                            rem.TargetRange!.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
+                            rem.TargetRange!.Font.UnderlineColor = GetUnderlineColorForIssue(rem.Issue);
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
             finally
@@ -1474,14 +1477,17 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                 ScrubCoalescedMainStoryIntervals(doc, touchedMainIntervals);
 
-                foreach (var rem in allList.Where(i => !i.IsResolved && i.TargetRange != null))
+                if (IsVisualUnderlineEnabled)
                 {
-                    try
+                    foreach (var rem in allList.Where(i => !i.IsResolved && i.TargetRange != null))
                     {
-                        rem.TargetRange!.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
-                        rem.TargetRange!.Font.UnderlineColor = GetUnderlineColorForIssue(rem.Issue);
+                        try
+                        {
+                            rem.TargetRange!.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
+                            rem.TargetRange!.Font.UnderlineColor = GetUnderlineColorForIssue(rem.Issue);
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
             finally
@@ -2521,27 +2527,38 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             }
         }
 
+        private static bool IsPreservedUserUnderlineStyle(Word.WdUnderline u) =>
+            u == Word.WdUnderline.wdUnderlineSingle ||
+            u == Word.WdUnderline.wdUnderlineDouble ||
+            u == Word.WdUnderline.wdUnderlineThick ||
+            u == Word.WdUnderline.wdUnderlineWords ||
+            u == Word.WdUnderline.wdUnderlineDotted ||
+            u == Word.WdUnderline.wdUnderlineDottedHeavy ||
+            u == Word.WdUnderline.wdUnderlineDash ||
+            u == Word.WdUnderline.wdUnderlineDashHeavy ||
+            u == Word.WdUnderline.wdUnderlineDashLong ||
+            u == Word.WdUnderline.wdUnderlineDashLongHeavy ||
+            u == Word.WdUnderline.wdUnderlineDotDash ||
+            u == Word.WdUnderline.wdUnderlineDotDashHeavy ||
+            u == Word.WdUnderline.wdUnderlineDotDotDash ||
+            u == Word.WdUnderline.wdUnderlineDotDotDashHeavy;
+
         /// <summary>
         /// Clears any stray, inherited, or baked wavy underline (<c>wdUnderlineWavy</c>, <c>wdUnderlineWavyHeavy</c>, <c>wdUnderlineWavyDouble</c>)
-        /// inside <paramref name="containerRange"/> using Word's native C++ formatted Find instead of O(Words x Characters) COM iteration,
+        /// inside <paramref name="containerRange"/> using direct O(K log N) binary range subdivision on <c>Range.Font.Underline</c>
+        /// (never relying on <c>Word.Find</c>, which returns 0 hits on format-only Complex-Script Myanmar <c>Pyidaungsu</c> runs!),
         /// while 100% preserving <c>wdUnderlineSingle</c>, <c>wdUnderlineDouble</c>, and hyperlinks. Returns the number of wavy spans scrubbed.
         /// </summary>
         internal static int ScrubResidualWavyUnderlines(Word.Range containerRange)
         {
-            int scrubbed = 0;
+            if (containerRange == null)
+                return 0;
+
             try
             {
                 Word.WdUnderline u = containerRange.Font.Underline;
-                if (u == Word.WdUnderline.wdUnderlineNone ||
-                    u == Word.WdUnderline.wdUnderlineSingle ||
-                    u == Word.WdUnderline.wdUnderlineDouble ||
-                    u == Word.WdUnderline.wdUnderlineThick ||
-                    u == Word.WdUnderline.wdUnderlineWords ||
-                    u == Word.WdUnderline.wdUnderlineDotted ||
-                    u == Word.WdUnderline.wdUnderlineDash)
-                {
+                if (u == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(u))
                     return 0;
-                }
 
                 if (IsAnyWavyUnderlineStyle(u))
                 {
@@ -2550,70 +2567,240 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     return 1;
                 }
 
-                // wdUndefined (9999999) means mixed underline styles exist inside containerRange (e.g. hyperlinks + plain text, or wavy + plain text).
-                // Jump directly to wavy runs via Word's native C++ Find engine (1 COM call when clean, zero character loops!).
-                if ((int)u == 9999999)
+                int origStart = containerRange.Start;
+                int origEnd = containerRange.End;
+                if (origEnd <= origStart)
+                    return 0;
+
+                const int WindowStep = 4096;
+                if ((origEnd - origStart) > WindowStep)
                 {
-                    int origStart = containerRange.Start;
-                    int origEnd = containerRange.End;
-                    if (origEnd <= origStart)
-                        return 0;
-
-                    Word.WdUnderline[] wavyStyles =
+                    int winTotal = 0;
+                    for (int ws = origStart; ws < origEnd; ws += WindowStep)
                     {
-                        Word.WdUnderline.wdUnderlineWavy,
-                        Word.WdUnderline.wdUnderlineWavyHeavy,
-                        Word.WdUnderline.wdUnderlineWavyDouble
-                    };
-
-                    for (int ws = 0; ws < wavyStyles.Length; ws++)
-                    {
-                        Word.WdUnderline curAfterPass = containerRange.Font.Underline;
-                        if ((int)curAfterPass != 9999999 && !IsAnyWavyUnderlineStyle(curAfterPass))
+                        int we = Math.Min(origEnd, ws + WindowStep);
+                        if (we <= ws)
                             break;
 
-                        Word.Range findScope = containerRange.Duplicate;
-                        findScope.SetRange(origStart, origEnd);
-                        Word.Find find = findScope.Find;
-                        find.ClearFormatting();
-                        find.Font.Underline = wavyStyles[ws];
-                        find.Text = string.Empty;
-                        find.Forward = true;
-                        find.Wrap = Word.WdFindWrap.wdFindStop;
-                        find.Format = true;
-                        find.MatchCase = false;
-                        find.MatchWholeWord = false;
-                        find.MatchWildcards = false;
-                        find.MatchSoundsLike = false;
-                        find.MatchAllWordForms = false;
-
-                        int guard = 0;
-                        int prevNextPos = -1;
-                        while (guard++ < 2048 && find.Execute())
+                        try
                         {
-                            int hitStart = findScope.Start;
-                            int hitEnd = findScope.End;
-                            if (hitStart < origStart || hitEnd > origEnd)
-                                break;
+                            Word.Range win = containerRange.Duplicate;
+                            win.SetRange(ws, we);
+                            Word.WdUnderline wu = win.Font.Underline;
+                            if (wu == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(wu))
+                                continue;
 
-                            findScope.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                            findScope.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                            scrubbed++;
+                            if (IsAnyWavyUnderlineStyle(wu))
+                            {
+                                win.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                                win.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                                winTotal++;
+                                continue;
+                            }
 
-                            int nextPos = Math.Max(hitStart + 1, hitEnd);
-                            if (nextPos <= prevNextPos || nextPos >= origEnd)
-                                break;
-                            prevNextPos = nextPos;
-                            findScope.SetRange(nextPos, origEnd);
+                            winTotal += ScrubMixedWindowByParagraphsDirect(win);
                         }
+                        catch { }
                     }
+                    return winTotal;
                 }
+
+                return ScrubMixedWindowByParagraphsDirect(containerRange);
             }
             catch
             {
                 // Ignore locked/protected range errors
+                return 0;
             }
-            return scrubbed;
+        }
+
+        private static int ScrubMixedWindowByParagraphsDirect(Word.Range scope)
+        {
+            int scrubbed = 0;
+            Word.Paragraphs? paras = null;
+            int pCount = 0;
+            try
+            {
+                paras = scope.Paragraphs;
+                pCount = paras?.Count ?? 0;
+            }
+            catch
+            {
+                paras = null;
+                pCount = 0;
+            }
+
+            if (paras != null && pCount > 1)
+            {
+                int scopeStart = scope.Start;
+                int scopeEnd = scope.End;
+                int guard = 0;
+                foreach (Word.Paragraph para in paras)
+                {
+                    if (guard++ >= 2048)
+                        break;
+
+                    try
+                    {
+                        Word.Range? pr = para.Range;
+                        if (pr == null)
+                            continue;
+
+                        int ps = Math.Max(scopeStart, pr.Start);
+                        int pe = Math.Min(scopeEnd, pr.End);
+                        if (pe <= ps)
+                            continue;
+
+                        Word.Range sub = (ps == pr.Start && pe == pr.End) ? pr : pr.Duplicate;
+                        if (ps != pr.Start || pe != pr.End)
+                            sub.SetRange(ps, pe);
+
+                        Word.WdUnderline pu = sub.Font.Underline;
+                        if (pu == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(pu))
+                            continue;
+
+                        scrubbed += ScrubMixedParagraphBinaryDirect(sub);
+                    }
+                    catch { }
+                }
+                return scrubbed;
+            }
+
+            return ScrubMixedParagraphBinaryDirect(scope);
+        }
+
+        private static int ScrubMixedParagraphBinaryDirect(Word.Range paraRange)
+        {
+            int pStart = paraRange.Start;
+            int pEnd = paraRange.End;
+            if (pEnd <= pStart)
+                return 0;
+
+            try
+            {
+                string raw = paraRange.Text ?? string.Empty;
+                if (raw.EndsWith("\r\a", StringComparison.Ordinal) && (pEnd - pStart) > 1)
+                {
+                    pEnd -= 1;
+                }
+                else if ((raw.EndsWith("\r", StringComparison.Ordinal) || raw.EndsWith("\a", StringComparison.Ordinal)) && (pEnd - pStart) > 1)
+                {
+                    pEnd -= 1;
+                }
+            }
+            catch { }
+
+            if (pEnd <= pStart)
+                return 0;
+
+            Word.Range body = paraRange.Duplicate;
+            body.SetRange(pStart, pEnd);
+            Word.WdUnderline bodyUl = body.Font.Underline;
+            if (bodyUl == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(bodyUl))
+                return 0;
+
+            if (IsAnyWavyUnderlineStyle(bodyUl))
+            {
+                body.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                body.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                return 1;
+            }
+
+            var clearedIntervals = new List<(int Start, int End)>(8);
+            var stack = new Stack<(int Start, int End)>(32);
+            stack.Push((pStart, pEnd));
+            Word.Range probe = paraRange.Duplicate;
+            int guard = 0;
+
+            while (stack.Count > 0 && guard++ < 4096)
+            {
+                var (s, e) = stack.Pop();
+                if (e <= s)
+                    continue;
+
+                try
+                {
+                    probe.SetRange(s, e);
+                    Word.WdUnderline u = probe.Font.Underline;
+                    if (u == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(u))
+                        continue;
+
+                    if (IsAnyWavyUnderlineStyle(u))
+                    {
+                        int cs = probe.Start;
+                        int ce = probe.End;
+                        probe.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                        probe.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                        clearedIntervals.Add((cs, ce));
+                        continue;
+                    }
+
+                    int len = e - s;
+                    if (len <= 1)
+                    {
+                        // Single UTF-16 position snapped to an indivisible syllable cluster containing mixed underline runs:
+                        // check OpenXML <w:u w:val="wave|wavyHeavy|wavyDouble"/> so heading <w:u w:val="single"/> is never touched.
+                        if (RangeContainsWavyUnderlineOpenXml(probe))
+                        {
+                            int cs = probe.Start;
+                            int ce = probe.End;
+                            probe.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                            probe.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                            clearedIntervals.Add((cs, ce));
+                        }
+                        continue;
+                    }
+
+                    int mid = s + (len / 2);
+                    stack.Push((mid, e));
+                    stack.Push((s, mid));
+                }
+                catch { }
+            }
+
+            return CountMergedIntervals(clearedIntervals);
+        }
+
+        private static bool RangeContainsWavyUnderlineOpenXml(Word.Range range)
+        {
+            try
+            {
+                string xml = range.WordOpenXML ?? string.Empty;
+                if (xml.Length == 0)
+                    return false;
+
+                return xml.IndexOf("w:val=\"wave\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       xml.IndexOf("w:val=\"wavyHeavy\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       xml.IndexOf("w:val=\"wavyDouble\"", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static int CountMergedIntervals(List<(int Start, int End)> intervals)
+        {
+            if (intervals.Count <= 1)
+                return intervals.Count;
+
+            intervals.Sort((a, b) => a.Start.CompareTo(b.Start));
+            int merged = 1;
+            int curEnd = intervals[0].End;
+            for (int i = 1; i < intervals.Count; i++)
+            {
+                if (intervals[i].Start <= curEnd + 1)
+                {
+                    if (intervals[i].End > curEnd)
+                        curEnd = intervals[i].End;
+                }
+                else
+                {
+                    merged++;
+                    curEnd = intervals[i].End;
+                }
+            }
+            return merged;
         }
 
         private static bool ContainsMyanmarCharacters(string text)
