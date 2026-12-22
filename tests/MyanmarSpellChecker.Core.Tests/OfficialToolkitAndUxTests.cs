@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.96.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.97.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.96.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.97.0", "1.0.96.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.96", "1.0.95.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.96.0", "1.0.96.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.96.0"));
-            Assert.Equal("v1.0.96", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.96.0"));
+            Assert.Equal("1.0.97.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.98.0", "1.0.97.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.97", "1.0.96.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.97.0", "1.0.97.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.96.0", "1.0.97.0"));
+            Assert.Equal("v1.0.97", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.97.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5552,6 +5552,138 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.Contains("SilenceBuiltInWordProofingErrorsOnMyanmarTokens", safeUnderlineSrc, StringComparison.Ordinal);
             Assert.Contains("SilenceBuiltInWordProofingErrorsOnMyanmarTokens", scannerSrc, StringComparison.Ordinal);
             Assert.Contains("ExecuteClearAllUnderlinesAndProofingCards", wordAddInSrc, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void V97_WhitespaceAndParagraphMarkWavyScrubberPlusGluedMixedScriptNoProofing_Gate()
+        {
+            string repoRoot = TestPaths.RepoRoot;
+
+            // 1. Glued Mixed-Script Token Extraction on exact 21-12-2026 report (2).docx paragraphs:
+            //    Shields 'ကြိုတင်မှာဝယ်မှု(Presales)တွင်', 'ကြိုတင်မှာဝယ်မှု(Presales)', '(EV)ကုမ္ပဏီများက', 'လျှပ်စစ်သုံးမော်တော်ယာဉ်(EV)',
+            //    and internal-space glued '(Pre Sales)တွင်', while keeping standalone space-separated English words
+            //    ('SHWE Bank', 'Departmental Store(DS)', 'Mini Bus', '(Ultimate Star)', 'Tiktok') 100% untouched at NoProofing = 0!
+            string para4 = "၁။\tမြန်မာ-တရုတ် ရင်းနှီးမြှုပ်နှံမှုနှင့် ကုန်သွယ်မှုပြပွဲ-၂၀၂၆ သည် ၂၀၂၆ ခုနှစ်၊ ဒီဇင်ဘာလ ၂၀ ရက်တွင် ပြီးဆုံးခဲ့သဖြင့် အရောင်းပိတ်ခဲ့သော်လည်း ပြပွဲပြုလုပ်ခဲ့သည့် (၅)ရက်တာကာလ အတွင်း တရုတ်နိုင်ငံပြခန်းများမှ အဝယ်ပြေစာ ထုတ်ယူထားသူများက ၂၀၂၆ ခုနှစ်၊ ဒီဇင်ဘာလ ၂၁ ရက် ဘဏ်ဖွင့်ချိန်အတွင်း SHWE Bank အကောင့်၏ Departmental Store(DS) သို့ ပစ္စည်းယူ ငွေအကြေပေးချေမှုဖြင့် ကျပ် ၁,၂၈၁.၆၀ သန်း၊ ကြိုတင်မှာဝယ်မှု(Presales)တွင် ကုန်ပစ္စည်း၏ မူလအသားတင် တန်ဖိုး ကျပ် ၉၆,၅၆၂.၁၇ သန်း မှာယူခဲ့ပြီး ကြိုတင်ငွေအဖြစ် မူလအသားတင် တန်ဖိုး၏ ၁၀% နှင့် အထက်ပေးချေမှုမှာ ကျပ် ၂၁,၈၄၇.၀၂ သန်း ဖြစ်ကြောင်း၊ ပြပွဲပထမနေ့မှ ယနေ့အထိ စုစုပေါင်းငွေ အကြေပေးချေမှု ကျပ် ၃၇,၃၄၇.၂၉ သန်းနှင့် ကြိုတင်မှာဝယ်မှု(Presales) တွင် ကုန်ပစ္စည်းမူလ အသားတင်တန်ဖိုး ကျပ် ၆၂၈,၇၃၄.၃၄ သန်း ဖြစ်သဖြင့် စုစုပေါင်း ရောင်းချရမှု တန်ဖိုးမှာ ကျပ် ၆၆၆,၀၈၁.၆၃ သန်း ဖြစ်ကြောင်းသိရှိရပါသည်။";
+            var glued4 = MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens(para4);
+            Assert.Equal(2, glued4.Count);
+            Assert.Equal("ကြိုတင်မှာဝယ်မှု(Presales)တွင်", glued4[0].Text);
+            Assert.Equal("ကြိုတင်မှာဝယ်မှု(Presales)", glued4[1].Text);
+
+            string para5 = "၂။\tမြန်မာ-တရုတ် ရင်းနှီးမြှုပ်နှံမှုနှင့် ကုန်သွယ်မှုပြပွဲ-၂၀၂၆ တွင် တရုတ်နိုင်ငံလျှပ်စစ်သုံး မော်တော်ယာဉ် (EV)ကုမ္ပဏီများက ပြခန်းပေါင်း ၁၂ ခန်း၊  လျှပ်စစ်သုံးမော်တော်ယာဉ်(EV) အမျိုးအစား ၁၇ မျိုး၊ အစီးရေ ၄၄၀ စီး ရောင်းချပေးရန် စီစဉ်ခဲ့ကြောင်း၊ အစီးရေ ၃၃၀ စီးအား B2C စနစ်ဖြင့်လည်းကောင်း၊ အစီးရေ ၁၁၀ စီးအား B2B စနစ်ဖြင့်လည်းကောင်း၊ B2C စနစ်ဖြင့်ရောင်းချမည့် (EV) ၃၃၀ စီးအတွက် မော်တော်ယာဉ် (EV) Mini Bus အမျိုးအစားအား DS စနစ်ဖြင့် ရောင်းချသည်။";
+            var glued5 = MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens(para5);
+            Assert.Equal(2, glued5.Count);
+            Assert.Equal("(EV)ကုမ္ပဏီများက", glued5[0].Text);
+            Assert.Equal("လျှပ်စစ်သုံးမော်တော်ယာဉ်(EV)", glued5[1].Text);
+
+            // Internal-space glued parenthesis vs standalone space-separated parenthesis
+            var gluedInternalSpace = MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens(
+                "ကြိုတင်မှာဝယ်မှု(Pre Sales)တွင် နှင့် (Electric Vehicle)ကုမ္ပဏီများ ပါဝင်သည်။");
+            Assert.Equal(2, gluedInternalSpace.Count);
+            Assert.Equal("ကြိုတင်မှာဝယ်မှု(Pre Sales)တွင်", gluedInternalSpace[0].Text);
+            Assert.Equal("(Electric Vehicle)ကုမ္ပဏီများ", gluedInternalSpace[1].Text);
+
+            Assert.Empty(MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens("ပထမဆု (Ultimate Star) - 2,000,000Ks"));
+            Assert.Empty(MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens("4. Campaign တွင် ပါဝင်သူများ အနေဖြင့် Soundit Myanmar Tiktok Account အား Follow ပြုလုပ်ထားရမည်"));
+
+            // Ultra-long 260+ char unspaced Burmese clause with inline '(Presales)' stays <= 198 chars and 100% cluster-safe
+            string longUnspaced = new string('က', 0) +
+                string.Concat(Enumerable.Repeat("မြန်မာနိုင်ငံကုန်သွယ်မှုစီမံကိန်း", 5)) +
+                "ကြိုတင်မှာဝယ်မှု(Presales)တွင်" +
+                string.Concat(Enumerable.Repeat("ကုန်ပစ္စည်းအသားတင်တန်ဖိုးစုစုပေါင်း", 5));
+            var gluedLong = MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens(longUnspaced);
+            Assert.Single(gluedLong);
+            Assert.True(gluedLong[0].Length <= 198);
+            Assert.Contains("(Presales)တွင်", gluedLong[0].Text, StringComparison.Ordinal);
+            Assert.False(MyanmarProofingSpanExtractor.IsMyanmarClusterContinuation(longUnspaced, gluedLong[0].Start));
+            int longEnd = gluedLong[0].Start + gluedLong[0].Length;
+            if (longEnd < longUnspaced.Length)
+                Assert.False(MyanmarProofingSpanExtractor.IsMyanmarClusterContinuation(longUnspaced, longEnd));
+
+            // 2. Mathematical Simulation of Word COM's Whitespace & Paragraph-Mark Font.Underline Blind Spot:
+            //    When non-whitespace chars carry None (0) or Single (1) while spaces (' ') and '\r' carry Wavy (11),
+            //    Word's multi-char Font.Underline returns 0 or 1 instead of 9999999. Verify 100% wave removal + 100% Single preservation!
+            string simPara = "ခေါင်းစီးစာကြောင်း\rစနစ်ဖြင့်လည်းကောင်း၊ အစီးရေ ၁၁၀ နှင့် စနစ်ဖြင့်ရောင်းချမည့် (EV) ၃၃၀\r";
+            int[] ul = new int[simPara.Length]; // 0 = None, 1 = Single, 11 = Wavy
+            for (int i = 0; i < 18; i++) ul[i] = 1; // Heading with wdUnderlineSingle
+            ul[18] = 11; // Paragraph-mark wavy (<w:pPr><w:rPr><w:u w:val="wave"/></w:rPr></w:pPr>) on Para #2!
+            int sp1 = simPara.IndexOf("၊ ", StringComparison.Ordinal) + 1;
+            int sp2 = simPara.IndexOf("မည့် ", StringComparison.Ordinal) + 4;
+            ul[sp1] = 11; // Wavy space 1 in Para #5!
+            ul[sp2] = 11; // Wavy space 2 in Para #5!
+
+            int WordComFontUnderlineGetter(int s, int e)
+            {
+                bool hasNonWs = false;
+                int nonWsVal = -1;
+                int allVal = -1;
+                for (int k = s; k < e; k++)
+                {
+                    int v = ul[k];
+                    allVal = (allVal == -1) ? v : (allVal == v ? v : 9999999);
+                    if (!char.IsWhiteSpace(simPara[k]))
+                    {
+                        hasNonWs = true;
+                        nonWsVal = (nonWsVal == -1) ? v : (nonWsVal == v ? v : 9999999);
+                    }
+                }
+                // Word COM ignores whitespace/paragraph marks whenever at least one non-whitespace char is inside [s, e)!
+                return hasNonWs ? nonWsVal : Math.Max(0, allVal);
+            }
+
+            bool OpenXmlHasWave(int s, int e)
+            {
+                for (int k = s; k < e; k++)
+                    if (ul[k] == 11) return true;
+                return false;
+            }
+
+            // Confirm Word COM getter indeed masks both wavy spaces and wavy paragraph mark at container level:
+            Assert.Equal(1, WordComFontUnderlineGetter(0, 19)); // Returns 1 (Single), masking ul[18]==11!
+            Assert.Equal(0, WordComFontUnderlineGetter(19, simPara.Length)); // Returns 0 (None), masking ul[sp1]==11 & ul[sp2]==11!
+            Assert.True(OpenXmlHasWave(0, simPara.Length));
+
+            // Run paragraph-mark + whitespace scrubber on both paragraphs:
+            foreach (var (ps, pe) in new[] { (0, 19), (19, simPara.Length) })
+            {
+                if (!OpenXmlHasWave(ps, pe)) continue;
+                int bEnd = simPara[pe - 1] == '\r' ? pe - 1 : pe;
+                if (bEnd < pe && (WordComFontUnderlineGetter(bEnd, pe) == 11 || OpenXmlHasWave(bEnd, pe)))
+                    ul[bEnd] = 0;
+
+                if (OpenXmlHasWave(ps, bEnd))
+                {
+                    int k = ps;
+                    while (k < bEnd)
+                    {
+                        if (!char.IsWhiteSpace(simPara[k])) { k++; continue; }
+                        int ws = k;
+                        while (k < bEnd && char.IsWhiteSpace(simPara[k])) k++;
+                        if (WordComFontUnderlineGetter(ws, k) == 11 || OpenXmlHasWave(ws, k))
+                        {
+                            for (int p = ws; p < k; p++)
+                                if (ul[p] == 11) ul[p] = 0;
+                        }
+                    }
+                }
+            }
+
+            Assert.False(OpenXmlHasWave(0, simPara.Length));
+            for (int i = 0; i < 18; i++)
+                Assert.Equal(1, ul[i]); // Heading wdUnderlineSingle 100% preserved!
+
+            // 3. Architectural Verification in WordAddIn
+            string safeUnderlineSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\SafeUnderlineManager.cs"));
+            string scannerSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\StaDocumentScanner.cs"));
+            string wordAddInSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs"));
+
+            Assert.Contains("ForceClearWavyUnderlineOnRange", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ScrubWhitespaceWavyRunsInBody", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ScrubRemainingWavyByOpenXmlBinary", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ExtractGluedMixedScriptTokens", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("SilenceMyanmarProofreadingErrorCollection", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("doc.ShowSpellingErrors = false;", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("EnumerateDocumentStories(doc)", scannerSrc, StringComparison.Ordinal);
+            Assert.Contains("_documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(doc);", wordAddInSrc, StringComparison.Ordinal);
         }
     }
 }

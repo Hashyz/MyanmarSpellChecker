@@ -1457,6 +1457,10 @@ namespace MyanmarSpellChecker.WordAddIn
                 if (!enabled)
                 {
                     _underlineManager.HideVisualUnderlinesKeepIssues(doc);
+                    if (doc != null)
+                    {
+                        _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(doc);
+                    }
                 }
                 else
                 {

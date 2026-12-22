@@ -205,5 +205,148 @@ namespace MyanmarSpellChecker.Core.Typography
 
             return spans;
         }
+
+        /// <summary>
+        /// Extracts inline mixed-script tokens where Latin/parenthesized text is directly glued with zero whitespace
+        /// to Myanmar characters (e.g. <c>ကြိုတင်မှာဝယ်မှု(Presales)တွင်</c>, <c>ကြိုတင်မှာဝယ်မှု(Presales)</c>,
+        /// <c>(EV)ကုမ္ပဏီများက</c>, or <c>ကြိုတင်မှာဝယ်မှု(Pre Sales)တွင်</c>).
+        /// Setting <c>NoProofing = 1</c> on these glued compounds prevents Word's built-in As-You-Type spell/spacing
+        /// engine from painting false red squiggles on the Burmese suffix right after <c>)</c>, while leaving all
+        /// whitespace-separated English words (<c>SHWE Bank</c>, <c>Departmental Store(DS)</c>, <c>Tiktok</c>,
+        /// <c>(Ultimate Star)</c>) untouched at <c>NoProofing = 0</c>.
+        /// </summary>
+        public static List<MyanmarTextSpan> ExtractGluedMixedScriptTokens(string? text)
+        {
+            var glued = new List<MyanmarTextSpan>(4);
+            if (string.IsNullOrEmpty(text))
+                return glued;
+
+            string s = text!;
+            int n = s.Length;
+            int i = 0;
+
+            while (i < n)
+            {
+                char c0 = s[i];
+                if (c0 <= ' ' || char.IsWhiteSpace(c0) || c0 == '^')
+                {
+                    i++;
+                    continue;
+                }
+
+                int regionStart = i;
+                while (i < n)
+                {
+                    char c = s[i];
+                    if (c <= ' ' || char.IsWhiteSpace(c) || c == '^')
+                        break;
+
+                    // Bridge internal single spaces inside a short balanced (...) or [...] group ONLY if that bracketed group
+                    // is directly glued (zero whitespace) to a Myanmar character on its left or right!
+                    if (c == '(' || c == '[')
+                    {
+                        char closeCh = c == '(' ? ')' : ']';
+                        bool gluedLeft = i > 0 && IsMyanmarScriptCodePoint(s[i - 1]);
+                        int closeIdx = FindBalancedShortBracketClose(s, i, closeCh, maxGroupLength: 48);
+                        if (closeIdx > i)
+                        {
+                            bool gluedRight = (closeIdx + 1 < n) && IsMyanmarScriptCodePoint(s[closeIdx + 1]);
+                            if (gluedLeft || gluedRight)
+                            {
+                                i = closeIdx + 1;
+                                continue;
+                            }
+                        }
+                    }
+
+                    i++;
+                }
+
+                int regionEnd = i;
+                bool hasMyanmar = false;
+                bool hasLatin = false;
+                for (int k = regionStart; k < regionEnd; k++)
+                {
+                    char kc = s[k];
+                    if (IsMyanmarScriptCodePoint(kc))
+                        hasMyanmar = true;
+                    else if (IsLatinLetter(kc))
+                        hasLatin = true;
+
+                    if (hasMyanmar && hasLatin)
+                        break;
+                }
+
+                if (!hasMyanmar || !hasLatin)
+                    continue;
+
+                int regionLen = regionEnd - regionStart;
+                if (regionLen <= MaxCoalescedSpanLength)
+                {
+                    glued.Add(new MyanmarTextSpan(regionStart, regionLen, s.Substring(regionStart, regionLen)));
+                    continue;
+                }
+
+                // Ultra-long unspaced Burmese clause containing inline glued Latin/parenthesized islands:
+                // emit cluster-safe <= 160-char windows centered around each Latin/bracket island.
+                int pos = regionStart;
+                while (pos < regionEnd)
+                {
+                    if (!IsLatinLetter(s[pos]))
+                    {
+                        pos++;
+                        continue;
+                    }
+
+                    int islandStart = pos;
+                    while (islandStart > regionStart &&
+                           (s[islandStart - 1] == '(' || s[islandStart - 1] == '[' || char.IsDigit(s[islandStart - 1])))
+                    {
+                        islandStart--;
+                    }
+
+                    int islandEnd = pos + 1;
+                    while (islandEnd < regionEnd && !IsMyanmarScriptCodePoint(s[islandEnd]))
+                    {
+                        islandEnd++;
+                    }
+
+                    int winStart = Math.Max(regionStart, islandStart - 20);
+                    while (winStart > regionStart && IsMyanmarClusterContinuation(s, winStart))
+                        winStart--;
+
+                    int winEnd = Math.Min(regionEnd, Math.Min(winStart + MaxCoalescedSpanLength, islandEnd + 20));
+                    while (winEnd < regionEnd &&
+                           (winEnd - winStart) < (MaxCoalescedSpanLength + MaxClusterCompletionTail) &&
+                           IsMyanmarClusterContinuation(s, winEnd))
+                    {
+                        winEnd++;
+                    }
+
+                    if (winEnd > winStart)
+                    {
+                        glued.Add(new MyanmarTextSpan(winStart, winEnd - winStart, s.Substring(winStart, winEnd - winStart)));
+                    }
+
+                    pos = Math.Max(islandEnd, winEnd);
+                }
+            }
+
+            return glued;
+        }
+
+        private static int FindBalancedShortBracketClose(string s, int openIdx, char closeCh, int maxGroupLength)
+        {
+            int limit = Math.Min(s.Length, openIdx + maxGroupLength);
+            for (int k = openIdx + 1; k < limit; k++)
+            {
+                char kc = s[k];
+                if (kc < ' ' || kc == '\t' || kc == '\r' || kc == '\n' || kc == '\a' || kc == '^')
+                    return -1;
+                if (kc == closeCh)
+                    return k;
+            }
+            return -1;
+        }
     }
 }

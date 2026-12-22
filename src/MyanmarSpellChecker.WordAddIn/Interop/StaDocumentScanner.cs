@@ -353,8 +353,9 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
         }
 
         /// <summary>
-        /// Immediately shields all Myanmar text spans in <paramref name="doc"/> from Word's built-in English spellcheck
-        /// red squiggles (used by Clear Marks so clicking Clear leaves zero false red underlines on Burmese words).
+        /// Immediately shields all Myanmar text spans (including glued mixed-script tokens like <c>ကြိုတင်မှာဝယ်မှု(Presales)တွင်</c>)
+        /// across all stories &amp; shapes in <paramref name="doc"/> from Word's built-in English spellcheck red squiggles
+        /// (used by 1-Click Remove, Hide Wavy Underlines, and Clear Marks so zero false red underlines remain on Burmese text).
         /// </summary>
         public void SuppressBuiltInEnglishSquigglesInDocumentOnce(Word.Document? doc)
         {
@@ -369,39 +370,58 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                 _underlineManager.ExecuteInSharedProofingBatch(doc, () =>
                 {
-                    Word.Range content = doc.Content;
-                    string wholeText = CleanWordControlChars(content.Text ?? string.Empty);
-                    MyanmarProofingSpanExtractor.ClassifyMyanmarAndLatinPresence(wholeText, out bool hasMm, out bool hasLat);
-                    if (hasMm && !hasLat)
+                    int slotId = 0;
+                    foreach (Word.Range scope in WordDocumentToolkitService.EnumerateDocumentStories(doc))
                     {
-                        if (_underlineManager.SuppressBuiltInEnglishSquigglesOnRangeOnce(doc, content, 0, 0, Math.Max(1, content.End)))
-                            anyChanged = true;
-                        if (_underlineManager.SilenceBuiltInWordProofingErrorsOnMyanmarTokens(doc))
-                            anyChanged = true;
-                        return;
-                    }
-
-                    if (!hasMm)
-                        return;
-
-                    Word.Paragraphs paras = doc.Paragraphs;
-                    int idx = 0;
-                    foreach (Word.Paragraph p in paras)
-                    {
-                        if (++idx > 400 || sw.ElapsedMilliseconds >= 65)
+                        if (sw.ElapsedMilliseconds >= 85)
                             break;
 
-                        try
-                        {
-                            Word.Range pr = p.Range;
-                            string txt = CleanWordControlChars(pr.Text ?? string.Empty);
-                            if (string.IsNullOrWhiteSpace(txt))
-                                continue;
+                        int curSlot = slotId++;
+                        string scopeText;
+                        try { scopeText = CleanWordControlChars(scope.Text ?? string.Empty); }
+                        catch { continue; }
 
-                            if (_underlineManager.SuppressBuiltInEnglishSquigglesOnMyanmarText(doc, pr, txt, 0, pr.Start, pr.End))
-                                anyChanged = true;
+                        if (string.IsNullOrWhiteSpace(scopeText))
+                            continue;
+
+                        MyanmarProofingSpanExtractor.ClassifyMyanmarAndLatinPresence(scopeText, out bool hasMm, out bool hasLat);
+                        if (!hasMm)
+                            continue;
+
+                        if (!hasLat)
+                        {
+                            try
+                            {
+                                if (_underlineManager.SuppressBuiltInEnglishSquigglesOnRangeOnce(doc, scope, curSlot, scope.Start, Math.Max(scope.Start + 1, scope.End)))
+                                    anyChanged = true;
+                            }
+                            catch { }
+                            continue;
                         }
-                        catch { }
+
+                        Word.Paragraphs? paras = null;
+                        try { paras = scope.Paragraphs; } catch { }
+                        if (paras == null)
+                            continue;
+
+                        int idx = 0;
+                        foreach (Word.Paragraph p in paras)
+                        {
+                            if (++idx > 450 || sw.ElapsedMilliseconds >= 85)
+                                break;
+
+                            try
+                            {
+                                Word.Range pr = p.Range;
+                                string txt = CleanWordControlChars(pr.Text ?? string.Empty);
+                                if (string.IsNullOrWhiteSpace(txt))
+                                    continue;
+
+                                if (_underlineManager.SuppressBuiltInEnglishSquigglesOnMyanmarText(doc, pr, txt, curSlot, pr.Start, pr.End))
+                                    anyChanged = true;
+                            }
+                            catch { }
+                        }
                     }
 
                     if (_underlineManager.SilenceBuiltInWordProofingErrorsOnMyanmarTokens(doc))
@@ -410,7 +430,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                 if (anyChanged)
                 {
-                    _underlineManager.RefreshScreenAfterNoProofUpdate();
+                    _underlineManager.RefreshScreenAfterNoProofUpdate(doc);
                 }
             }
             catch { }
@@ -3248,7 +3268,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                 if (anyChanged)
                 {
-                    _underlineManager.RefreshScreenAfterNoProofUpdate();
+                    _underlineManager.RefreshScreenAfterNoProofUpdate(job.Document);
                 }
             }
             catch

@@ -343,8 +343,30 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             }
         }
 
-        public void RefreshScreenAfterNoProofUpdate()
+        public void RefreshScreenAfterNoProofUpdate(Word.Document? doc = null)
         {
+            if (doc != null)
+            {
+                try
+                {
+                    bool wasSaved = doc.Saved;
+                    if (doc.ShowSpellingErrors)
+                    {
+                        // Flush Word's cached As-You-Type visual red squiggle display list (e.g. on glued '(Presales)တွင်')
+                        doc.ShowSpellingErrors = false;
+                        doc.ShowSpellingErrors = true;
+                        if (wasSaved)
+                        {
+                            doc.Saved = true;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore protected/read-only document states
+                }
+            }
+
             try
             {
                 _app.ScreenRefresh();
@@ -356,9 +378,9 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
         }
 
         /// <summary>
-        /// Directly inspects Word's live <c>SpellingErrors</c> collection and sets <c>NoProofing = 1</c> on any token
-        /// containing Myanmar characters (including glued Latin+Myanmar tokens like <c>(Presales)တွင်</c> or <c>(EV)ကုမ္ပဏီများက</c>),
-        /// while leaving pure-English spelling errors untouched at <c>NoProofing = 0</c>.
+        /// Directly inspects Word's live <c>SpellingErrors</c> and <c>GrammaticalErrors</c> collections and sets
+        /// <c>NoProofing = 1</c> on any token containing Myanmar characters (including glued Latin+Myanmar tokens
+        /// like <c>(Presales)တွင်</c> or <c>(EV)ကုမ္ပဏီများက</c>), while leaving pure-English errors untouched at <c>NoProofing = 0</c>.
         /// </summary>
         public bool SilenceBuiltInWordProofingErrorsOnMyanmarTokens(Word.Document? doc)
         {
@@ -368,30 +390,44 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             bool anySilenced = false;
             try
             {
-                Word.ProofreadingErrors? spellErrs = doc.SpellingErrors;
-                if (spellErrs != null)
-                {
-                    int count = spellErrs.Count;
-                    int cap = Math.Min(count, 400);
-                    for (int i = cap; i >= 1; i--)
-                    {
-                        try
-                        {
-                            Word.Range errRange = spellErrs[i];
-                            string txt = errRange.Text ?? string.Empty;
-                            if (ContainsMyanmarCharacters(txt))
-                            {
-                                errRange.NoProofing = 1;
-                                anySilenced = true;
-                            }
-                        }
-                        catch { }
-                    }
-                }
+                if (SilenceMyanmarProofreadingErrorCollection(doc.SpellingErrors))
+                    anySilenced = true;
+            }
+            catch { }
+
+            try
+            {
+                if (SilenceMyanmarProofreadingErrorCollection(doc.GrammaticalErrors))
+                    anySilenced = true;
             }
             catch { }
 
             return anySilenced;
+        }
+
+        private static bool SilenceMyanmarProofreadingErrorCollection(Word.ProofreadingErrors? errs)
+        {
+            if (errs == null)
+                return false;
+
+            bool silenced = false;
+            int count = errs.Count;
+            int cap = Math.Min(count, 400);
+            for (int i = cap; i >= 1; i--)
+            {
+                try
+                {
+                    Word.Range errRange = errs[i];
+                    string txt = errRange.Text ?? string.Empty;
+                    if (ContainsMyanmarCharacters(txt))
+                    {
+                        errRange.NoProofing = 1;
+                        silenced = true;
+                    }
+                }
+                catch { }
+            }
+            return silenced;
         }
 
         public bool SuppressBuiltInEnglishSquigglesOnRangeOnce(
@@ -463,8 +499,9 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     return anyMutated;
                 }
 
-                // Mixed Myanmar + English paragraph: set NoProofing = 1 strictly on coalesced Myanmar script spans
-                // so English words (e.g. "Tiktok", "Thumainbayan", "Licencing") keep native English spellchecking!
+                // Mixed Myanmar + English paragraph:
+                // 1. Set NoProofing = 1 strictly on coalesced Myanmar script spans so standalone English words
+                //    (e.g. "SHWE Bank", "Tiktok", "Thumainbayan", "Licencing") keep native English spellchecking!
                 var spans = MyanmarProofingSpanExtractor.ExtractNonLatinMyanmarSpans(cleanedContainerText);
                 List<VisibleCharSpan>? lazyCharMap = null;
                 for (int i = 0; i < spans.Count; i++)
@@ -493,6 +530,39 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     catch
                     {
                         // Continue remaining spans if a sub-range is inside a locked content control
+                    }
+                }
+
+                // 2. Also shield inline glued mixed-script tokens where Latin/parenthesized text is attached with zero whitespace
+                //    directly to Myanmar script (e.g. "ကြိုတင်မှာဝယ်မှု(Presales)တွင်" or "(EV)ကုမ္ပဏီများက"), preventing Word's
+                //    built-in As-You-Type spell/spacing engine from drawing a false red squiggle on the Burmese suffix after ')'.
+                var gluedTokens = MyanmarProofingSpanExtractor.ExtractGluedMixedScriptTokens(cleanedContainerText);
+                for (int i = 0; i < gluedTokens.Count; i++)
+                {
+                    var gt = gluedTokens[i];
+                    try
+                    {
+                        Word.Range? gluedRange = ResolveIssueRange(
+                            containerRange,
+                            cleanedContainerText!,
+                            gt.Start,
+                            gt.Length,
+                            gt.Text,
+                            ref lazyCharMap);
+
+                        if (gluedRange != null)
+                        {
+                            int np = gluedRange.NoProofing;
+                            if (np == 0 || np == 9999999)
+                            {
+                                gluedRange.NoProofing = 1;
+                                anyMutated = true;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Continue remaining glued tokens if inside a locked content control
                     }
                 }
             }
@@ -670,9 +740,10 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     RestoreAndRemoveTrackedInSpan(doc, containerStart, containerEnd, storySlotId);
                 }
 
-                // 1b. Scrub any residual/inherited/baked wdUnderlineWavy (e.g. from Save As in an older build, pasting over wavy text, or typing spaces)
+                // 1b. Scrub any residual/inherited/baked wdUnderlineWavy (e.g. from Save As in an older build, pasting over wavy text,
+                // or typing spaces/Enter right after a tracked wavy word — where Font.Underline returns 0 on whitespace!)
                 // while 100% preserving user underlines such as wdUnderlineSingle on 'အကြောင်းအရာ ။' and hyperlinks
-                if (hasPotentialWavy)
+                if (hasPotentialWavy || (allowResidualWavyScrub && hasExistingTracked))
                 {
                     ScrubResidualWavyUnderlines(containerRange);
                 }
@@ -2582,11 +2653,24 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             u == Word.WdUnderline.wdUnderlineDotDotDash ||
             u == Word.WdUnderline.wdUnderlineDotDotDashHeavy;
 
+        private static void ForceClearWavyUnderlineOnRange(Word.Range range)
+        {
+            Word.WdUnderline cur = range.Font.Underline;
+            if (cur == Word.WdUnderline.wdUnderlineNone)
+            {
+                // Force Word's C++ property setter to dirty & rewrite <w:rPr>/<w:pPr> when getter masked whitespace/sub-cluster wavy
+                range.Font.Underline = Word.WdUnderline.wdUnderlineSingle;
+            }
+            range.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+            range.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+        }
+
         /// <summary>
         /// Clears any stray, inherited, or baked wavy underline (<c>wdUnderlineWavy</c>, <c>wdUnderlineWavyHeavy</c>, <c>wdUnderlineWavyDouble</c>)
-        /// inside <paramref name="containerRange"/> using direct O(K log N) binary range subdivision on <c>Range.Font.Underline</c>
-        /// (never relying on <c>Word.Find</c>, which returns 0 hits on format-only Complex-Script Myanmar <c>Pyidaungsu</c> runs!),
-        /// while 100% preserving <c>wdUnderlineSingle</c>, <c>wdUnderlineDouble</c>, and hyperlinks. Returns the number of wavy spans scrubbed.
+        /// inside <paramref name="containerRange"/> using direct O(K log N) binary range subdivision + OpenXML whitespace/paragraph-mark
+        /// verification (never relying on <c>Word.Find</c>, and never fooled by Word's <c>Range.Font.Underline == wdUnderlineNone</c>
+        /// whitespace blind spot on wavy spaces <c>' '</c> or paragraph marks <c>'\r'</c>!), while 100% preserving
+        /// <c>wdUnderlineSingle</c>, <c>wdUnderlineDouble</c>, and hyperlinks. Returns the number of wavy spans scrubbed.
         /// </summary>
         internal static int ScrubResidualWavyUnderlines(Word.Range containerRange)
         {
@@ -2597,13 +2681,17 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             {
                 Word.WdUnderline u = containerRange.Font.Underline;
                 if (u == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(u))
-                    return 0;
-
-                if (IsAnyWavyUnderlineStyle(u))
                 {
-                    containerRange.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                    containerRange.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                    return 1;
+                    // Word COM masks whitespace-only (' ', '\t', NBSP) and paragraph-mark ('\r') <w:u w:val="wave"/> runs
+                    // when reading multi-word Range.Font.Underline, returning 0 (None) or 1 (Single). Verify OpenXML before skipping!
+                    if (!RangeContainsWavyUnderlineOpenXml(containerRange))
+                        return 0;
+                }
+                else if (IsAnyWavyUnderlineStyle(u))
+                {
+                    ForceClearWavyUnderlineOnRange(containerRange);
+                    if (!RangeContainsWavyUnderlineOpenXml(containerRange))
+                        return 1;
                 }
 
                 int origStart = containerRange.Start;
@@ -2627,14 +2715,18 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                             win.SetRange(ws, we);
                             Word.WdUnderline wu = win.Font.Underline;
                             if (wu == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(wu))
-                                continue;
-
-                            if (IsAnyWavyUnderlineStyle(wu))
                             {
-                                win.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                                win.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                                winTotal++;
-                                continue;
+                                if (!RangeContainsWavyUnderlineOpenXml(win))
+                                    continue;
+                            }
+                            else if (IsAnyWavyUnderlineStyle(wu))
+                            {
+                                ForceClearWavyUnderlineOnRange(win);
+                                if (!RangeContainsWavyUnderlineOpenXml(win))
+                                {
+                                    winTotal++;
+                                    continue;
+                                }
                             }
 
                             winTotal += ScrubMixedWindowByParagraphsDirect(win);
@@ -2695,8 +2787,11 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                             sub.SetRange(ps, pe);
 
                         Word.WdUnderline pu = sub.Font.Underline;
-                        if (pu == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(pu))
+                        if ((pu == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(pu)) &&
+                            !RangeContainsWavyUnderlineOpenXml(sub))
+                        {
                             continue;
+                        }
 
                         scrubbed += ScrubMixedParagraphBinaryDirect(sub);
                     }
@@ -2715,45 +2810,264 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             if (pEnd <= pStart)
                 return 0;
 
+            int bodyEnd = pEnd;
+            bool hasStandaloneParaMark = false;
             try
             {
                 string raw = paraRange.Text ?? string.Empty;
                 if (raw.EndsWith("\r\a", StringComparison.Ordinal) && (pEnd - pStart) > 1)
                 {
-                    pEnd -= 1;
+                    bodyEnd = pEnd - 1;
                 }
-                else if ((raw.EndsWith("\r", StringComparison.Ordinal) || raw.EndsWith("\a", StringComparison.Ordinal)) && (pEnd - pStart) > 1)
+                else if (raw.EndsWith("\a", StringComparison.Ordinal) && (pEnd - pStart) > 1)
                 {
-                    pEnd -= 1;
+                    bodyEnd = pEnd - 1;
+                }
+                else if (raw.EndsWith("\r", StringComparison.Ordinal) && (pEnd - pStart) >= 1)
+                {
+                    hasStandaloneParaMark = true;
+                    if ((pEnd - pStart) > 1)
+                    {
+                        bodyEnd = pEnd - 1;
+                    }
                 }
             }
             catch { }
 
-            if (pEnd <= pStart)
-                return 0;
+            var clearedIntervals = new List<(int Start, int End)>(8);
 
-            Word.Range body = paraRange.Duplicate;
-            body.SetRange(pStart, pEnd);
-            Word.WdUnderline bodyUl = body.Font.Underline;
-            if (bodyUl == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(bodyUl))
-                return 0;
-
-            if (IsAnyWavyUnderlineStyle(bodyUl))
+            // 1. Scrub paragraph mark '\r' (<w:pPr><w:rPr><w:u w:val="wave"/></w:rPr></w:pPr>) on non-table paragraphs
+            //    so pressing Enter or typing at the end of the paragraph never inherits a saved wavy underline!
+            if (hasStandaloneParaMark && pEnd > pStart)
             {
-                body.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                body.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                return 1;
+                try
+                {
+                    Word.Range pmRange = paraRange.Duplicate;
+                    pmRange.SetRange(pEnd - 1, pEnd);
+                    Word.WdUnderline pmu = pmRange.Font.Underline;
+                    if (IsAnyWavyUnderlineStyle(pmu) ||
+                        (!IsPreservedUserUnderlineStyle(pmu) && RangeContainsWavyUnderlineOpenXml(pmRange)))
+                    {
+                        ForceClearWavyUnderlineOnRange(pmRange);
+                        clearedIntervals.Add((pEnd - 1, pEnd));
+                    }
+                }
+                catch { }
+
+                if (bodyEnd <= pStart || (pEnd - pStart) == 1)
+                {
+                    return CountMergedIntervals(clearedIntervals);
+                }
             }
 
-            var clearedIntervals = new List<(int Start, int End)>(8);
-            var stack = new Stack<(int Start, int End)>(32);
-            stack.Push((pStart, pEnd));
-            Word.Range probe = paraRange.Duplicate;
-            int guard = 0;
+            if (bodyEnd <= pStart)
+                return CountMergedIntervals(clearedIntervals);
 
-            while (stack.Count > 0 && guard++ < 4096)
+            Word.Range body = paraRange.Duplicate;
+            body.SetRange(pStart, bodyEnd);
+            Word.WdUnderline bodyUl = body.Font.Underline;
+
+            // 2. Fast snap-aware zero-gap binary subdivision for non-whitespace wavy runs
+            if (IsAnyWavyUnderlineStyle(bodyUl))
             {
-                var (s, e) = stack.Pop();
+                ForceClearWavyUnderlineOnRange(body);
+                clearedIntervals.Add((pStart, bodyEnd));
+            }
+            else if (bodyUl != Word.WdUnderline.wdUnderlineNone && !IsPreservedUserUnderlineStyle(bodyUl))
+            {
+                var stack = new Stack<(int Start, int End)>(32);
+                stack.Push((pStart, bodyEnd));
+                Word.Range probe = paraRange.Duplicate;
+                int guard = 0;
+
+                while (stack.Count > 0 && guard++ < 4096)
+                {
+                    var (s, e) = stack.Pop();
+                    if (e <= s)
+                        continue;
+
+                    try
+                    {
+                        probe.SetRange(s, e);
+                        Word.WdUnderline u = probe.Font.Underline;
+                        if (u == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(u))
+                            continue;
+
+                        if (IsAnyWavyUnderlineStyle(u))
+                        {
+                            int cs = probe.Start;
+                            int ce = probe.End;
+                            ForceClearWavyUnderlineOnRange(probe);
+                            clearedIntervals.Add((cs, ce));
+                            continue;
+                        }
+
+                        int len = e - s;
+                        if (len <= 1)
+                        {
+                            // Single UTF-16 position snapped to an indivisible syllable cluster containing mixed underline runs:
+                            // check OpenXML <w:u w:val="wave|wavyHeavy|wavyDouble"/> so heading <w:u w:val="single"/> is never touched.
+                            if (RangeContainsWavyUnderlineOpenXml(probe))
+                            {
+                                int cs = probe.Start;
+                                int ce = probe.End;
+                                ForceClearWavyUnderlineOnRange(probe);
+                                clearedIntervals.Add((cs, ce));
+                            }
+                            continue;
+                        }
+
+                        // Snap-aware zero-gap midpoint split:
+                        // In Word COM, SetRange(s, mid) when mid lands inside a multi-codepoint Myanmar syllable cluster
+                        // (e.g. 'တွင်' or 'မည့်') snaps probe.End backward to clusterStart, while SetRange(mid, e) snaps
+                        // probe.Start forward to clusterEnd — which would drop that 1 syllable if both used raw 'mid'!
+                        // Using snappedMid = probe.End guarantees [s, snappedMid) U [snappedMid, e) covers 100% of [s, e) with 0 gap.
+                        int mid = s + (len / 2);
+                        probe.SetRange(s, mid);
+                        int snappedMid = probe.End;
+
+                        if (snappedMid > s && snappedMid < e)
+                        {
+                            stack.Push((snappedMid, e));
+                            stack.Push((s, snappedMid));
+                            continue;
+                        }
+
+                        if (snappedMid <= s)
+                        {
+                            int clusterEnd = -1;
+                            int maxProbeEnd = Math.Min(e, s + 16);
+                            for (int stepEnd = mid + 1; stepEnd <= maxProbeEnd; stepEnd++)
+                            {
+                                probe.SetRange(s, stepEnd);
+                                if (probe.End > s)
+                                {
+                                    clusterEnd = probe.End;
+                                    break;
+                                }
+                            }
+
+                            if (clusterEnd > s && clusterEnd < e)
+                            {
+                                stack.Push((clusterEnd, e));
+                                stack.Push((s, clusterEnd));
+                                continue;
+                            }
+                        }
+
+                        // [s, e) itself is a single indivisible syllable cluster (such as 'မည့်' with wavy only on '့'):
+                        probe.SetRange(s, e);
+                        if (IsAnyWavyUnderlineStyle(probe.Font.Underline) || RangeContainsWavyUnderlineOpenXml(probe))
+                        {
+                            int cs = probe.Start;
+                            int ce = probe.End;
+                            ForceClearWavyUnderlineOnRange(probe);
+                            clearedIntervals.Add((cs, ce));
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 3. Whitespace & OpenXML Zero-Survivor Sweep:
+            //    Catches wavy spaces (' ', '\t', NBSP) where body.Font.Underline falsely returned 0 (wdUnderlineNone) or 1 (wdUnderlineSingle),
+            //    plus any sub-cluster or field-shifted <w:u w:val="wave"/> runs!
+            try
+            {
+                if (RangeContainsWavyUnderlineOpenXml(body))
+                {
+                    ScrubWhitespaceWavyRunsInBody(body, pStart, bodyEnd, clearedIntervals);
+                }
+
+                if (RangeContainsWavyUnderlineOpenXml(body))
+                {
+                    ScrubRemainingWavyByOpenXmlBinary(body, pStart, bodyEnd, clearedIntervals);
+                }
+
+                if (RangeContainsWavyUnderlineOpenXml(body))
+                {
+                    SweepRemainingWavyViaWordsAndCharacters(body, clearedIntervals);
+                }
+            }
+            catch { }
+
+            return CountMergedIntervals(clearedIntervals);
+        }
+
+        private static void ScrubWhitespaceWavyRunsInBody(
+            Word.Range body,
+            int pStart,
+            int bodyEnd,
+            List<(int Start, int End)> clearedIntervals)
+        {
+            string bodyText;
+            try { bodyText = body.Text ?? string.Empty; }
+            catch { return; }
+
+            if (bodyText.Length == 0 || bodyText.Length != (bodyEnd - pStart))
+                return;
+
+            Word.Range wsProbe = body.Duplicate;
+            int k = 0;
+            while (k < bodyText.Length)
+            {
+                if (!char.IsWhiteSpace(bodyText[k]))
+                {
+                    k++;
+                    continue;
+                }
+
+                int wsStart = k;
+                while (k < bodyText.Length && char.IsWhiteSpace(bodyText[k]))
+                {
+                    k++;
+                }
+
+                int absStart = pStart + wsStart;
+                int absEnd = pStart + k;
+                try
+                {
+                    wsProbe.SetRange(absStart, absEnd);
+                    Word.WdUnderline wsu = wsProbe.Font.Underline;
+                    if (IsAnyWavyUnderlineStyle(wsu))
+                    {
+                        ForceClearWavyUnderlineOnRange(wsProbe);
+                        clearedIntervals.Add((absStart, absEnd));
+                    }
+                    else if (!IsPreservedUserUnderlineStyle(wsu) &&
+                             ((int)wsu == 9999999 || RangeContainsWavyUnderlineOpenXml(wsProbe)))
+                    {
+                        for (int pos = absStart; pos < absEnd; pos++)
+                        {
+                            wsProbe.SetRange(pos, pos + 1);
+                            Word.WdUnderline cu = wsProbe.Font.Underline;
+                            if (IsAnyWavyUnderlineStyle(cu) ||
+                                (!IsPreservedUserUnderlineStyle(cu) && RangeContainsWavyUnderlineOpenXml(wsProbe)))
+                            {
+                                ForceClearWavyUnderlineOnRange(wsProbe);
+                                clearedIntervals.Add((pos, pos + 1));
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static void ScrubRemainingWavyByOpenXmlBinary(
+            Word.Range body,
+            int pStart,
+            int bodyEnd,
+            List<(int Start, int End)> clearedIntervals)
+        {
+            var xmlStack = new Stack<(int Start, int End)>(32);
+            xmlStack.Push((pStart, bodyEnd));
+            Word.Range probe = body.Duplicate;
+            int xmlGuard = 0;
+
+            while (xmlStack.Count > 0 && xmlGuard++ < 512)
+            {
+                var (s, e) = xmlStack.Pop();
                 if (e <= s)
                     continue;
 
@@ -2761,48 +3075,39 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                 {
                     probe.SetRange(s, e);
                     Word.WdUnderline u = probe.Font.Underline;
-                    if (u == Word.WdUnderline.wdUnderlineNone || IsPreservedUserUnderlineStyle(u))
-                        continue;
-
                     if (IsAnyWavyUnderlineStyle(u))
                     {
                         int cs = probe.Start;
                         int ce = probe.End;
-                        probe.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                        probe.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                        ForceClearWavyUnderlineOnRange(probe);
                         clearedIntervals.Add((cs, ce));
                         continue;
                     }
 
+                    if (!RangeContainsWavyUnderlineOpenXml(probe))
+                        continue;
+
                     int len = e - s;
                     if (len <= 1)
                     {
-                        // Single UTF-16 position snapped to an indivisible syllable cluster containing mixed underline runs:
-                        // check OpenXML <w:u w:val="wave|wavyHeavy|wavyDouble"/> so heading <w:u w:val="single"/> is never touched.
-                        if (RangeContainsWavyUnderlineOpenXml(probe))
+                        if (!IsPreservedUserUnderlineStyle(u))
                         {
                             int cs = probe.Start;
                             int ce = probe.End;
-                            probe.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                            probe.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                            ForceClearWavyUnderlineOnRange(probe);
                             clearedIntervals.Add((cs, ce));
                         }
                         continue;
                     }
 
-                    // Snap-aware zero-gap midpoint split:
-                    // In Word COM, SetRange(s, mid) when mid lands inside a multi-codepoint Myanmar syllable cluster
-                    // (e.g. 'တွင်' or 'မည့်') snaps probe.End backward to clusterStart, while SetRange(mid, e) snaps
-                    // probe.Start forward to clusterEnd — which would drop that 1 syllable if both used raw 'mid'!
-                    // Using snappedMid = probe.End guarantees [s, snappedMid) U [snappedMid, e) covers 100% of [s, e) with 0 gap.
                     int mid = s + (len / 2);
                     probe.SetRange(s, mid);
                     int snappedMid = probe.End;
 
                     if (snappedMid > s && snappedMid < e)
                     {
-                        stack.Push((snappedMid, e));
-                        stack.Push((s, snappedMid));
+                        xmlStack.Push((snappedMid, e));
+                        xmlStack.Push((s, snappedMid));
                         continue;
                     }
 
@@ -2822,47 +3127,23 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
 
                         if (clusterEnd > s && clusterEnd < e)
                         {
-                            stack.Push((clusterEnd, e));
-                            stack.Push((s, clusterEnd));
+                            xmlStack.Push((clusterEnd, e));
+                            xmlStack.Push((s, clusterEnd));
                             continue;
                         }
                     }
 
-                    // [s, e) itself is a single indivisible syllable cluster (such as 'မည့်' with wavy only on '့'):
                     probe.SetRange(s, e);
-                    if (IsAnyWavyUnderlineStyle(probe.Font.Underline) || RangeContainsWavyUnderlineOpenXml(probe))
+                    if (!IsPreservedUserUnderlineStyle(probe.Font.Underline) && RangeContainsWavyUnderlineOpenXml(probe))
                     {
                         int cs = probe.Start;
                         int ce = probe.End;
-                        probe.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                        probe.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                        ForceClearWavyUnderlineOnRange(probe);
                         clearedIntervals.Add((cs, ce));
                     }
                 }
                 catch { }
             }
-
-            // Post-pass Zero-Survivor XML Verification Sweep:
-            // If ANY <w:u w:val="wave|wavyHeavy|wavyDouble"/> tag still remains in body's OpenXML, sweep Words -> Characters directly.
-            try
-            {
-                Word.WdUnderline postUl = body.Font.Underline;
-                if (IsAnyWavyUnderlineStyle(postUl))
-                {
-                    body.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                    body.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                    clearedIntervals.Add((pStart, pEnd));
-                }
-                else if (postUl != Word.WdUnderline.wdUnderlineNone &&
-                         !IsPreservedUserUnderlineStyle(postUl) &&
-                         RangeContainsWavyUnderlineOpenXml(body))
-                {
-                    SweepRemainingWavyViaWordsAndCharacters(body, clearedIntervals);
-                }
-            }
-            catch { }
-
-            return CountMergedIntervals(clearedIntervals);
         }
 
         private static void SweepRemainingWavyViaWordsAndCharacters(
