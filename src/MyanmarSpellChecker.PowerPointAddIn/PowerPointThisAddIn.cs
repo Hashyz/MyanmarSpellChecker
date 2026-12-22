@@ -260,7 +260,7 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 : localAppDb;
 
             _pendingStyleMode = LoadSavedStyleMode();
-            _pendingVisualUnderlines = LoadSavedBoolSetting(_visualUnderlineConfigPath, defaultVal: true);
+            _pendingVisualUnderlines = true; // Session-safe: always resets to Shown when PowerPoint opens
             _pendingIncludeMasters = LoadSavedBoolSetting(_includeMastersConfigPath, defaultVal: false);
 
             string dbPathSnapshot = _databaseFilePath;
@@ -1383,6 +1383,8 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 ctrl.UpdateQualityReport(null);
                 ctrl.ShowToastBanner(res.UserMessage, res.Success);
             };
+            ctrl.RequestToggleVisualUnderlines += enabled => SetPowerPointVisualUnderlinesFromUi(enabled);
+            ctrl.SetVisualUnderlineState(_scannerToolkit?.IsVisualUnderlineEnabled ?? _pendingVisualUnderlines);
             ctrl.RequestRepairBrokenPdfText += selectionOnly =>
             {
                 if (!EnsureEngineAttachedOnUiThread(showFeedbackIfNotReady: true) || _scannerToolkit == null) { ctrl.SetScanningState(false); return; }
@@ -2321,6 +2323,11 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 size='normal'
                 imageMso='ControlProperties'
                 getScreentip='GetRibbonScreentip'>
+            <checkBox id='ChkShowWavyUnderlines'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetVisualUnderlinesPressed'
+                      onAction='OnRibbonToggleVisualUnderlines'
+                      getScreentip='GetRibbonScreentip' />
             <checkBox id='ChkIgnorePersonalNames'
                       getLabel='GetRibbonLabel'
                       getPressed='GetIgnorePersonalNamesPressed'
@@ -2509,6 +2516,7 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                 "BtnToggleVisualUnderlines" => UiLocalizer.Pick("Show Underlines", "အနီမျဉ်း ပြသမှု (Underlines)"),
                 "BtnClearPptUnderlines" => UiLocalizer.Pick("Clear Marks", "မျဉ်းရှင်းမည်"),
                 "MnuProofingOptions" => UiLocalizer.Pick("Options & ZWSP", "ရွေးချယ်ချက် နှင့် ZWSP"),
+                "ChkShowWavyUnderlines" => UiLocalizer.Pick("Show Wavy Underlines (Session)", "မျဉ်းလှိုင်းများ ပြသမည်"),
                 "ChkIgnorePersonalNames" => UiLocalizer.Pick("Ignore Personal Names (ဦး/ဒေါ်/ဒေါက်တာ...)", "လူပုဂ္ဂိုလ်အမည်များ ကျော်စစ်မည် (ဦး/ဒေါ်/ဒေါက်တာ...)"),
                 "ChkShowAllZwsp" => UiLocalizer.Pick("Show All Hidden ZWSP (Purple)", "မမြင်ရသော ZWSP အားလုံး ခရမ်းမျဉ်းပြမည်"),
                 "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick("✦ Clean All Hidden ZWSP (1-Click)", "✦ ဆလိုက်ရှိ ZWSP အားလုံး ဖယ်ရှားမည်"),
@@ -2597,8 +2605,11 @@ namespace MyanmarSpellChecker.PowerPointAddIn
                     "Immediately hide all screen-only proofing wavy underlines in the active presentation",
                     "ဖန်သားပြင်ပေါ်ရှိ စစ်ဆေးရေး မျဉ်းလှိုင်းအားလုံးကို ချက်ချင်းဖျောက်ရန်"),
                 "MnuProofingOptions" => UiLocalizer.Pick(
-                    "Configure personal-name skipping, Purple ZWSP visibility, and 1-click hidden ZWSP cleanup",
-                    "လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် ZWSP သန့်စင်မှု ရွေးချယ်ရန်"),
+                    "Configure wavy underline visibility, personal-name skipping, Purple ZWSP visibility, and 1-click hidden ZWSP cleanup",
+                    "မျဉ်းလှိုင်း ပြ/ဖျောက်မှု၊ လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် ZWSP သန့်စင်မှု ရွေးချယ်ရန်"),
+                "ChkShowWavyUnderlines" => UiLocalizer.Pick(
+                    "Show or hide screen-only wavy underlines for this PowerPoint session (Proofing cards remain active; resets to Shown on restart)",
+                    "ယခုအကြိမ်အတွက် ဖန်သားပြင် မျဉ်းလှိုင်းများကို ပြ/ဖျောက်ရန် (စစ်ဆေးရေးကတ်များ ဆက်အလုပ်လုပ်သည်)"),
                 "ChkIgnorePersonalNames" => UiLocalizer.Pick(
                     "Default ON: skips spelling/context warnings on titled personal names (ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း/စော/နော်...) while still catching broken Unicode lookalikes",
                     "ဖွင့်ထားပါက ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း စသည့် လူပုဂ္ဂိုလ်အမည်များကို ကျော်ပေးပြီး ပိတ်ထားပါက လူအမည်များကိုပါ စစ်ဆေးပေးပါမည်"),
@@ -2798,37 +2809,38 @@ namespace MyanmarSpellChecker.PowerPointAddIn
 
         public void OnRibbonToggleVisualUnderlines(Office.IRibbonControl control, bool pressed)
         {
-            AddInDiagnostics.SafeExecute("OnRibbonToggleVisualUnderlines", () =>
+            AddInDiagnostics.SafeExecute("OnRibbonToggleVisualUnderlines", () => SetPowerPointVisualUnderlinesFromUi(pressed));
+        }
+
+        private void SetPowerPointVisualUnderlinesFromUi(bool pressed)
+        {
+            _pendingVisualUnderlines = pressed;
+            if (_scannerToolkit != null)
             {
-                _pendingVisualUnderlines = pressed;
-                try
-                {
-                    if (!string.IsNullOrEmpty(_visualUnderlineConfigPath))
-                        File.WriteAllText(_visualUnderlineConfigPath, pressed.ToString());
-                }
-                catch { }
+                _scannerToolkit.IsVisualUnderlineEnabled = pressed;
+                _scannerToolkit.NotifyVisualUnderlinesInvalidated();
+            }
+            if (!pressed)
+            {
+                _wavyOverlay?.HideOverlayImmediate();
+            }
 
-                if (_scannerToolkit != null)
-                {
-                    _scannerToolkit.IsVisualUnderlineEnabled = pressed;
-                    _scannerToolkit.NotifyVisualUnderlinesInvalidated();
-                }
-                if (!pressed)
-                {
-                    _wavyOverlay?.HideOverlayImmediate();
-                }
+            foreach (var kv in _windowTaskPanes.Values)
+            {
+                try { kv.Control?.SetVisualUnderlineState(pressed); } catch { }
+            }
 
-                _ribbonUi?.InvalidateControl("BtnToggleVisualUnderlines");
-                var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: false);
-                ctrl?.ShowToastBanner(
-                    pressed
-                        ? UiLocalizer.Pick(
-                            "✓ Enabled screen-only red/blue/amber wavy underlines (slide design & .pptx files are never modified).",
-                            "✓ ဖန်သားပြင်ပေါ်ရှိ အနီ/အပြာ/လိမ္မော် မျဉ်းလှိုင်း ပြသမှုကို ဖွင့်လိုက်ပါပြီ (.pptx ဖိုင် လုံးဝမပြောင်းလဲပါ)။")
-                        : UiLocalizer.Pick(
-                            "✓ Disabled screen-only proofing wavy underlines.",
-                            "✓ ဖန်သားပြင်ပေါ်ရှိ စစ်ဆေးရေး မျဉ်းလှိုင်းပြသမှုကို ပိတ်လိုက်ပါပြီ။"));
-            });
+            _ribbonUi?.InvalidateControl("BtnToggleVisualUnderlines");
+            _ribbonUi?.InvalidateControl("ChkShowWavyUnderlines");
+            var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: false);
+            ctrl?.ShowToastBanner(
+                pressed
+                    ? UiLocalizer.Pick(
+                        "● Enabled screen-only red/blue/amber wavy underlines (slide design & .pptx files are never modified).",
+                        "● ဖန်သားပြင်ပေါ်ရှိ အနီ/အပြာ/လိမ္မော် မျဉ်းလှိုင်း ပြသမှုကို ဖွင့်လိုက်ပါပြီ (.pptx ဖိုင် လုံးဝမပြောင်းလဲပါ)။")
+                    : UiLocalizer.Pick(
+                        "◌ Hidden screen wavy underlines for this session — Proofing cards remain 100% active.",
+                        "◌ ယခုအကြိမ်အတွက် ဖန်သားပြင်ပေါ်ရှိ စစ်ဆေးရေး မျဉ်းလှိုင်းများကို ဖျောက်ထားလိုက်ပါပြီ။"));
         }
 
         public void OnRibbonClearUnderlines(Office.IRibbonControl control)

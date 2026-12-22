@@ -230,6 +230,7 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
         private bool _suppressSearchTextChanged;
         private bool _showingSavedBookmarksView;
         private ProofingStyleMode _currentStyleMode = ProofingStyleMode.GeneralStandard;
+        private bool _isVisualUnderlineEnabled = true;
         private SpreadsheetScanScope _currentScanScope = SpreadsheetScanScope.ActiveSheet;
 
         // Events wired by ExcelThisAddIn
@@ -283,8 +284,27 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
         public event Action<bool>? RequestRewriteToOfficialStyle;
         public event Action<bool>? RequestFormatPunctuation;
         public event Action<bool>? RequestStripAllZwsp;
+        public event Action<bool>? RequestToggleVisualUnderlines;
         public event Func<DocumentQualityReport>? RequestRefreshQualityReport;
         public event Action? RequestExportAuditWorkbook;
+
+        public bool IsVisualUnderlineEnabled => _isVisualUnderlineEnabled;
+
+        public void SetVisualUnderlineState(bool enabled)
+        {
+            if (_isVisualUnderlineEnabled == enabled)
+                return;
+
+            _isVisualUnderlineEnabled = enabled;
+            if (_activeTab == TaskPaneWorkspaceTab.Proofing)
+            {
+                RenderProofingCards();
+            }
+            else if (_activeTab == TaskPaneWorkspaceTab.Toolkit)
+            {
+                RenderToolkitWorkspace();
+            }
+        }
 
         public ExcelProofingTaskPaneControl()
         {

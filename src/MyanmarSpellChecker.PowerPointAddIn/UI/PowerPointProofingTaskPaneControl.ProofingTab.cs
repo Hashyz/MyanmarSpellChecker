@@ -496,6 +496,38 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
             }
         }
 
+        private Control BuildPptUnderlinesHiddenBannerCard(int cardWidth, int innerWrap)
+        {
+            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(183, 71, 42));
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "◌ Screen wavy underlines are HIDDEN for this session — slide Proofing cards stay 100% active (resets to Shown on next PowerPoint launch).",
+                    "◌ ယခုအကြိမ်အတွက် ဆလိုက် မျဉ်းလှိုင်းများကို ဖျောက်ထားပါသည် — ညာဘက် စစ်ဆေးရေးကတ်များ ပုံမှန်အလုပ်လုပ်နေပါသည်။"),
+                Font = _fontSmallBold,
+                ForeColor = Color.FromArgb(124, 45, 18),
+                BackColor = Color.FromArgb(255, 244, 237),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(7, 5, 7, 5),
+                Margin = new Padding(0, 0, 0, 6)
+            }, 0, 0);
+
+            var btnShow = CreatePillButton(
+                UiLocalizer.Pick("● Show Wavy Underlines", "● မျဉ်းလှိုင်းများ ပြန်ပြမည်"),
+                Color.FromArgb(183, 71, 42),
+                Color.White,
+                Color.FromArgb(154, 58, 32),
+                _fontSmallBold);
+            btnShow.Click += (s, e) => RequestToggleVisualUnderlines?.Invoke(true);
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(btnShow, 0, 1);
+            return card;
+        }
+
         private void RenderProofingCards()
         {
             SyncExcelCompactChromeAndDockedVisibility();
@@ -569,6 +601,11 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
                         return;
                     }
 
+                    if (!_isDockedChecklistMode && !_isScanning && !_isVisualUnderlineEnabled)
+                    {
+                        _cardsPanel.Controls.Add(BuildPptUnderlinesHiddenBannerCard(cardWidth, innerWrap));
+                    }
+
                     var cleanCard = CreateStyledCardContainer(cardWidth, Color.FromArgb(16, 124, 65));
                     int r = 0;
 
@@ -615,9 +652,13 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
                     _visibleWindowStart = Math.Max(0, ((filtered.Count - 1) / batchSize) * batchSize);
                 }
 
-                var batchControls = new List<Control>(Math.Min(MaxMountedExcelCards + 4, filtered.Count + 4));
+                var batchControls = new List<Control>(Math.Min(MaxMountedExcelCards + 5, filtered.Count + 5));
                 if (!_isDockedChecklistMode && !_isScanning)
                 {
+                    if (!_isVisualUnderlineEnabled)
+                    {
+                        batchControls.Add(BuildPptUnderlinesHiddenBannerCard(cardWidth, innerWrap));
+                    }
                     int zwspCellIssues = filtered.Count(i => MyanmarZwspToolkit.ContainsAnyZeroWidthChar(i.Issue.OriginalText));
                     if (zwspCellIssues >= 1)
                     {

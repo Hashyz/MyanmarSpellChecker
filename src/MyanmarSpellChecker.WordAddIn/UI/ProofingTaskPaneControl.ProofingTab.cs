@@ -455,11 +455,16 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                 int hiddenZwspCount = (!_isDockedChecklistMode && !_isScanning)
                     ? (_lastScanOutcome?.HiddenZeroWidthCount ?? 0)
                     : 0;
+                bool showUnderlinesHiddenBanner = !_isDockedChecklistMode && !_isScanning && !_isVisualUnderlineEnabled;
 
-                int cardWidth = GetTargetCardWidth(reserveScrollbarForMultipleCards: active.Count >= 3 || hiddenZwspCount >= 3);
+                int cardWidth = GetTargetCardWidth(reserveScrollbarForMultipleCards: active.Count >= 3 || hiddenZwspCount >= 3 || showUnderlinesHiddenBanner);
                 if (active.Count == 0)
                 {
                     _visibleWindowStart = 0;
+                    if (showUnderlinesHiddenBanner)
+                    {
+                        _cardsPanel.Controls.Add(BuildUnderlinesHiddenBannerCard(cardWidth));
+                    }
                     if (hiddenZwspCount >= 3)
                     {
                         _cardsPanel.Controls.Add(BuildHiddenZwspBannerCard(cardWidth, hiddenZwspCount));
@@ -477,7 +482,11 @@ namespace MyanmarSpellChecker.WordAddIn.UI
                     _visibleWindowStart = Math.Max(0, ((active.Count - 1) / batchSize) * batchSize);
                 }
 
-                var batchControls = new List<Control>(Math.Min(MaxMountedWordCards + 4, active.Count + 4));
+                var batchControls = new List<Control>(Math.Min(MaxMountedWordCards + 5, active.Count + 5));
+                if (showUnderlinesHiddenBanner)
+                {
+                    batchControls.Add(BuildUnderlinesHiddenBannerCard(cardWidth));
+                }
                 if (hiddenZwspCount >= 1)
                 {
                     batchControls.Add(BuildHiddenZwspBannerCard(cardWidth, hiddenZwspCount));
@@ -648,6 +657,42 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             btnSwitch.Click += (s, e) => ChangeStyleMode(ProofingStyleMode.GeneralStandard);
             card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             card.Controls.Add(btnSwitch, 0, 1);
+            return card;
+        }
+
+        private Control BuildUnderlinesHiddenBannerCard(int cardWidth)
+        {
+            int innerWrap = Math.Max(180, cardWidth - 32);
+            var card = CreateStyledCardContainer(cardWidth, Color.FromArgb(24, 90, 188), isSelectableItem: null);
+            var lblInfo = new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "◌ Page wavy underlines are HIDDEN for this session — Proofing cards remain 100% active (resets to Shown on next Word launch).",
+                    "◌ ယခုအကြိမ်အတွက် စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများကို ဖျောက်ထားပါသည် — ညာဘက် စစ်ဆေးရေးကတ်များ ပုံမှန်အလုပ်လုပ်နေပါသည်။"),
+                Font = _fontSmallBold,
+                ForeColor = Color.FromArgb(24, 58, 112),
+                BackColor = Color.FromArgb(236, 245, 255),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(7, 5, 7, 5),
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(lblInfo, 0, 0);
+
+            var btnShowNow = CreatePillButton(
+                UiLocalizer.Pick(
+                    "● Show Wavy Underlines on Page",
+                    "● စာမျက်နှာပေါ်၌ မျဉ်းလှိုင်းများ ပြန်ပြမည်"),
+                Color.FromArgb(24, 90, 188),
+                Color.White,
+                Color.FromArgb(20, 76, 162),
+                _fontSmallBold);
+            btnShowNow.Click += (s, e) => RequestToggleVisualUnderlines?.Invoke(true);
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(btnShowNow, 0, 1);
             return card;
         }
 

@@ -305,7 +305,108 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             _cardsPanel.Controls.Add(fontCard);
 
             // ------------------------------------------------------------------
-            // CARD 2A: Zero-Width Space (ZWSP) & Smart Word-Wrap Studio
+            // CARD 2A: Wavy Underlines — Show / Hide & 1-Click Deep Cleaner
+            // ------------------------------------------------------------------
+            Color ulAccent = _isVisualUnderlineEnabled
+                ? Color.FromArgb(24, 90, 188)
+                : Color.FromArgb(180, 114, 8);
+            var underlineCard = CreateStyledCardContainer(cardWidth, ulAccent, isSelectableItem: null);
+            int ulRow = 0;
+
+            var lblUlHeader = new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "2A. Wavy Underlines — Show / Hide & 1-Click Cleaner",
+                    "၂(က)။ စစ်ဆေးရေး မျဉ်းလှိုင်းများ ပြ/ဖျောက် နှင့် အပြီးဖယ်ရှားစက်"),
+                Font = _fontBodyBold,
+                ForeColor = Color.FromArgb(18, 48, 104),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 3),
+                Padding = new Padding(2, 1, 2, 1)
+            };
+            underlineCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            underlineCard.Controls.Add(lblUlHeader, 0, ulRow++);
+
+            var lblUlStatus = new Label
+            {
+                Text = _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick(
+                        "● Page Wavy Underlines: SHOWN (auto-stripped on Save, Save As & Print)",
+                        "● စာမျက်နှာ မျဉ်းလှိုင်းအခြေအနေ — ပြသထားသည် (Save / Save As / Print လုပ်ချိန် အလိုအလျောက် ဖယ်ရှားပေးသည်)")
+                    : UiLocalizer.Pick(
+                        "◌ Page Wavy Underlines: HIDDEN for this session (Proofing cards remain active; resets to Shown on restart)",
+                        "◌ စာမျက်နှာ မျဉ်းလှိုင်းအခြေအနေ — ယခုအကြိမ် ဖျောက်ထားသည် (စစ်ဆေးရေးကတ်များ ဆက်လက်အလုပ်လုပ်သည်)"),
+                Font = _fontSmallBold,
+                ForeColor = _isVisualUnderlineEnabled ? Color.FromArgb(18, 96, 52) : Color.FromArgb(113, 63, 18),
+                BackColor = _isVisualUnderlineEnabled ? Color.FromArgb(236, 250, 242) : Color.FromArgb(254, 249, 195),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 4, 6, 4),
+                Margin = new Padding(0, 0, 0, 5)
+            };
+            underlineCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            underlineCard.Controls.Add(lblUlStatus, 0, ulRow++);
+
+            var lblUlHint = new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "Hide on-page wavy lines anytime while still using Proofing cards, or deep-remove stuck/saved red wavy lines across Body, Tables, Headers/Footers & TextBoxes without touching heading Single/Double underlines.",
+                    "ညာဘက် စစ်ဆေးရေးကတ်များကို ဆက်သုံးရင်း စာမျက်နှာပေါ်မှ မျဉ်းလှိုင်းများကို ခေတ္တဖျောက်ထားနိုင်သည်၊ သို့မဟုတ် ဖိုင်ထဲတွင် ကပ်ကျန်နေသော မျဉ်းလှိုင်းအနီ/အဝါများကို ခေါင်းစဉ်မျဉ်းဖြောင့်မပျက် တစ်ချက်နှိပ် အပြီးဖယ်ရှားနိုင်သည်။"),
+                Font = _fontSmall,
+                ForeColor = Color.FromArgb(68, 78, 94),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 6),
+                Padding = new Padding(2, 1, 2, 1)
+            };
+            underlineCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            underlineCard.Controls.Add(lblUlHint, 0, ulRow++);
+
+            var btnToggleWavy = CreatePillButton(
+                _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick(
+                        "◌ Hide Wavy Underlines on Page (Keep Proofing Cards)",
+                        "◌ စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများ ဖျောက်ထားမည် (ကတ်များ ဆက်ပြမည်)")
+                    : UiLocalizer.Pick(
+                        "● Show Wavy Underlines on Page",
+                        "● စာမျက်နှာပေါ်၌ မျဉ်းလှိုင်းများ ပြန်ပြမည်"),
+                _isVisualUnderlineEnabled ? Color.FromArgb(236, 245, 255) : Color.FromArgb(24, 90, 188),
+                _isVisualUnderlineEnabled ? Color.FromArgb(20, 74, 158) : Color.White,
+                _isVisualUnderlineEnabled ? Color.FromArgb(186, 212, 246) : Color.FromArgb(20, 76, 162),
+                _fontSmallBold);
+            btnToggleWavy.Margin = new Padding(2, 0, 2, 5);
+            btnToggleWavy.Click += (s, e) => RequestToggleVisualUnderlines?.Invoke(!_isVisualUnderlineEnabled);
+            underlineCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            underlineCard.Controls.Add(btnToggleWavy, 0, ulRow++);
+
+            var btnDeepRemoveWavy = CreatePillButton(
+                UiLocalizer.Pick(
+                    "✦ Remove All Stuck / Saved Wavy Underlines Now (1-Click)",
+                    "✦ စာတမ်းရှိ မျဉ်းလှိုင်းအနီ/အဝါအားလုံး အပြီးဖယ်ရှားမည် (1-Click)"),
+                Color.FromArgb(184, 38, 38),
+                Color.White,
+                Color.FromArgb(154, 28, 28),
+                _fontSmallBold);
+            btnDeepRemoveWavy.Click += (s, e) => RequestRemoveAllWavyUnderlines?.Invoke(_toolkitSelectionOnly);
+            _toolTip.SetToolTip(
+                btnDeepRemoveWavy,
+                UiLocalizer.Pick(
+                    "Deep-cleans all red, blue, amber & purple wavy underlines across Body, Tables, Headers/Footers & TextBoxes (or Selection Only) while preserving Single/Double heading underlines & hyperlinks (Ctrl+Z to undo)",
+                    "စာကိုယ်၊ ဇယား၊ ခေါင်းစီး/အောက်ခြေ နှင့် TextBox အားလုံးရှိ မျဉ်းလှိုင်းအနီ/အပြာ/အဝါ/ခရမ်းများကို ခေါင်းစဉ်မျဉ်းဖြောင့်မပျက် အပြီးဖယ်ရှားပေးသည် (Ctrl+Z ပြန်ဆုတ်နိုင်သည်)"));
+            underlineCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            underlineCard.Controls.Add(btnDeepRemoveWavy, 0, ulRow++);
+
+            _cardsPanel.Controls.Add(underlineCard);
+
+            // ------------------------------------------------------------------
+            // CARD 2B: Zero-Width Space (ZWSP) & Smart Word-Wrap Studio
             // ------------------------------------------------------------------
             Color zwAccent = report.BadZeroWidthCount > 0
                 ? Color.FromArgb(180, 114, 8)
@@ -316,8 +417,8 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             var lblZwHeader = new Label
             {
                 Text = UiLocalizer.Pick(
-                    "2A. Zero-Width Space (ZWSP) & Word-Wrap Studio",
-                    "၂(က)။ မမြင်ရသော ZWSP သန့်စင်စက် နှင့် စကားလုံးကြား စာကြောင်းဆင်းညှိစက်"),
+                    "2B. Zero-Width Space (ZWSP) & Word-Wrap Studio",
+                    "၂(ခ)။ မမြင်ရသော ZWSP သန့်စင်စက် နှင့် စကားလုံးကြား စာကြောင်းဆင်းညှိစက်"),
                 Font = _fontBodyBold,
                 ForeColor = Color.FromArgb(18, 64, 48),
                 AutoSize = true,
@@ -399,7 +500,7 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             _cardsPanel.Controls.Add(zwspCard);
 
             // ------------------------------------------------------------------
-            // CARD 2B: One-Click Colloquial -> Official Ministry Prose Rewriter
+            // CARD 2C: One-Click Colloquial -> Official Ministry Prose Rewriter
             // ------------------------------------------------------------------
             var rewriteCard = CreateStyledCardContainer(cardWidth, Color.FromArgb(92, 52, 168), isSelectableItem: null);
             int rwRow = 0;
@@ -407,8 +508,8 @@ namespace MyanmarSpellChecker.WordAddIn.UI
             var lblRwHeader = new Label
             {
                 Text = UiLocalizer.Pick(
-                    "2B. Colloquial ➔ Official / Literary Style Rewriter",
-                    "၂(ခ)။ စကားပြောဟန် ➔ ရုံးသုံး/စာပေဟန် အလိုအလျောက်ပြောင်းစက်"),
+                    "2C. Colloquial ➔ Official / Literary Style Rewriter",
+                    "၂(ဂ)။ စကားပြောဟန် ➔ ရုံးသုံး/စာပေဟန် အလိုအလျောက်ပြောင်းစက်"),
                 Font = _fontBodyBold,
                 ForeColor = Color.FromArgb(64, 34, 128),
                 AutoSize = true,

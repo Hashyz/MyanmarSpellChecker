@@ -32,6 +32,9 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
             // 2. Slide Font Unifier & Legacy Converter Card (Design-Safe + 30-Step Undo)
             _cardsPanel.Controls.Add(BuildSlideBatchToolkitCard(cardWidth, innerWrap));
 
+            // 2A. Screen Wavy Underlines — Show / Hide (Session) Card
+            _cardsPanel.Controls.Add(BuildPptWavyUnderlinesCard(cardWidth, innerWrap));
+
             // 3. Slide Title & Bullet Smart-ZWSP Line-Wrap Studio Card
             _cardsPanel.Controls.Add(BuildPowerPointZwspStudioCard(cardWidth, innerWrap));
 
@@ -120,6 +123,61 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
             card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             card.Controls.Add(btnRow, 0, r++);
 
+            return card;
+        }
+
+        private Control BuildPptWavyUnderlinesCard(int cardWidth, int innerWrap)
+        {
+            Color accent = _isVisualUnderlineEnabled ? Color.FromArgb(183, 71, 42) : Color.FromArgb(180, 114, 8);
+            var card = CreateStyledCardContainer(cardWidth, accent);
+            int r = 0;
+
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "✦ Screen Wavy Underlines — Show / Hide (Session)",
+                    "✦ ဖန်သားပြင် မျဉ်းလှိုင်းများ ပြ/ဖျောက် (ယခုအကြိမ်)"),
+                Font = _fontBodyBold,
+                ForeColor = Color.FromArgb(150, 52, 26),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Margin = new Padding(0, 0, 0, 4)
+            }, 0, r++);
+
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(new Label
+            {
+                Text = _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick(
+                        "● Status: SHOWN (screen-only overlay — slide design & saved .pptx files are never modified)",
+                        "● အခြေအနေ — ပြသထားသည် (.pptx ဖိုင်နှင့် ဆလိုက်ဒီဇိုင်းကို လုံးဝ မပြောင်းလဲပါ)")
+                    : UiLocalizer.Pick(
+                        "◌ Status: HIDDEN for this session (Proofing cards stay active; resets to Shown on restart)",
+                        "◌ အခြေအနေ — ယခုအကြိမ် ဖျောက်ထားသည် (စစ်ဆေးရေးကတ်များ ပုံမှန်အလုပ်လုပ်သည်)"),
+                Font = _fontSmallBold,
+                ForeColor = _isVisualUnderlineEnabled ? Color.FromArgb(18, 96, 52) : Color.FromArgb(113, 63, 18),
+                BackColor = _isVisualUnderlineEnabled ? Color.FromArgb(236, 250, 242) : Color.FromArgb(254, 249, 195),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 4, 6, 4),
+                Margin = new Padding(0, 0, 0, 6)
+            }, 0, r++);
+
+            var btnToggle = CreateActionButton(
+                _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick("◌ Hide Screen Wavy Underlines (Keep Cards)", "◌ မျဉ်းလှိုင်းများ ဖျောက်ထားမည် (ကတ်များ ဆက်ပြမည်)")
+                    : UiLocalizer.Pick("● Show Screen Wavy Underlines", "● မျဉ်းလှိုင်းများ ပြန်ပြမည်"),
+                _isVisualUnderlineEnabled ? Color.FromArgb(253, 242, 238) : Color.FromArgb(183, 71, 42),
+                _isVisualUnderlineEnabled ? Color.FromArgb(165, 52, 24) : Color.White,
+                _isVisualUnderlineEnabled ? Color.FromArgb(236, 198, 184) : Color.FromArgb(154, 58, 32),
+                _fontSmallBold);
+            btnToggle.Click += (s, e) => RequestToggleVisualUnderlines?.Invoke(!_isVisualUnderlineEnabled);
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(btnToggle, 0, r++);
             return card;
         }
 

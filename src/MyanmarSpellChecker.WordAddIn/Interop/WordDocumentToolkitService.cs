@@ -792,6 +792,95 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             }
         }
 
+        public ToolkitActionSummary CleanAllWavyUnderlinesInDocument(
+            Word.Application app,
+            Word.Document? doc,
+            SafeUnderlineManager? underlineManager,
+            bool selectionOnly = false)
+        {
+            if (app == null || doc == null)
+            {
+                return new ToolkitActionSummary
+                {
+                    Success = false,
+                    UserMessage = UiLocalizer.Pick("No active Word document found.", "လက်ရှိဖွင့်ထားသော Word စာတမ်း မတွေ့ရှိပါ။")
+                };
+            }
+
+            Word.UndoRecord? undo = null;
+            bool startedUndo = false;
+            bool prevScreenUpdating = true;
+            int removedSpans = 0;
+
+            try
+            {
+                try { prevScreenUpdating = app.ScreenUpdating; app.ScreenUpdating = false; } catch { }
+                try
+                {
+                    undo = app.UndoRecord;
+                    if (undo != null && !undo.IsRecordingCustomRecord)
+                    {
+                        undo.StartCustomRecord(UiLocalizer.Pick(
+                            "Remove All Wavy Underlines",
+                            "မျဉ်းလှိုင်းအားလုံး ဖယ်ရှားသန့်စင်ခြင်း"));
+                        startedUndo = true;
+                    }
+                }
+                catch { }
+
+                Word.Range? selectionScope = null;
+                if (selectionOnly && app.Selection?.Range != null && app.Selection.Range.Start != app.Selection.Range.End)
+                {
+                    selectionScope = app.Selection.Range.Duplicate;
+                }
+
+                if (underlineManager != null)
+                {
+                    removedSpans = underlineManager.DeepRemoveWavyUnderlinesInScope(doc, selectionScope);
+                }
+                else if (selectionScope != null)
+                {
+                    removedSpans = SafeUnderlineManager.ScrubResidualWavyUnderlines(selectionScope);
+                }
+                else
+                {
+                    removedSpans = SafeUnderlineManager.ScrubAllWavyUnderlinesAcrossAllStories(doc);
+                }
+
+                string scopeLabelEn = selectionScope != null ? "selected text" : "document (Body, Tables, Headers/Footers & TextBoxes)";
+                string scopeLabelMm = selectionScope != null ? "ရွေးချယ်ထားသော စာသား" : "စာတမ်းတစ်ခုလုံး (စာကိုယ်၊ ဇယား၊ ခေါင်းစီး/အောက်ခြေ နှင့် TextBox)";
+
+                return new ToolkitActionSummary
+                {
+                    Success = true,
+                    ChangedCount = removedSpans,
+                    UserMessage = removedSpans > 0
+                        ? UiLocalizer.Pick(
+                            $"✓ Removed {removedSpans:N0} red/blue/amber/purple wavy underline span(s) in {scopeLabelEn} — heading Single/Double underlines & hyperlinks preserved (press Ctrl+S to save clean file, or Ctrl+Z to undo).",
+                            $"✓ {scopeLabelMm} ရှိ မျဉ်းလှိုင်း ({removedSpans:N0}) နေရာကို အပြီးဖယ်ရှားပြီးပါပြီ — ခေါင်းစဉ် မျဉ်းဖြောင့်/မျဉ်းနှစ်ကြောင်းနှင့် Link များ မပျက်စီးပါ (Ctrl+S နှိပ်၍ သိမ်းနိုင်သည် / Ctrl+Z ပြန်ဆုတ်နိုင်သည်)။")
+                        : UiLocalizer.Pick(
+                            $"✓ Zero wavy underlines found in {scopeLabelEn} — already 100% clean.",
+                            $"✓ {scopeLabelMm} တွင် ဖယ်ရှားရန် မျဉ်းလှိုင်း လုံးဝမရှိပါ — ၁၀၀% သန့်စင်ပြီး ဖြစ်ပါသည်။")
+                };
+            }
+            catch (Exception ex)
+            {
+                return new ToolkitActionSummary
+                {
+                    Success = false,
+                    ChangedCount = removedSpans,
+                    UserMessage = UiLocalizer.Pick(
+                        $"⚠ Wavy underline cleanup error: {ex.Message}",
+                        $"⚠ မျဉ်းလှိုင်း ဖယ်ရှားစဉ် အမှားဖြစ်ပေါ်သည်: {ex.Message}")
+                };
+            }
+            finally
+            {
+                if (startedUndo && undo != null) { try { undo.EndCustomRecord(); } catch { } }
+                try { app.ScreenUpdating = prevScreenUpdating; } catch { }
+            }
+        }
+
         public ToolkitActionSummary StripAllZeroWidthInDocument(
             Word.Application app,
             Word.Document? doc,
@@ -2040,7 +2129,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             }
         }
 
-        private static IEnumerable<Word.Range> EnumerateDocumentStories(Word.Document doc)
+        internal static IEnumerable<Word.Range> EnumerateDocumentStories(Word.Document doc)
         {
             var collected = new List<Word.Range>();
 

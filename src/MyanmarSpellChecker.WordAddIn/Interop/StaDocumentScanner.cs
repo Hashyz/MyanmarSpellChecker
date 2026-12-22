@@ -1263,12 +1263,12 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                                     break;
                                 }
 
-                                if (_underlineManager.HasEverAppliedWavyUnderlines(doc) && snap.ParagraphRange != null)
+                                if (snap.ParagraphRange != null)
                                 {
                                     try
                                     {
                                         Word.WdUnderline pu = snap.ParagraphRange.Font.Underline;
-                                        if (pu == Word.WdUnderline.wdUnderlineWavy || (int)pu == 9999999)
+                                        if (SafeUnderlineManager.IsAnyWavyUnderlineStyle(pu) || (int)pu == 9999999)
                                         {
                                             needsComWrite = true;
                                             break;
@@ -2857,6 +2857,10 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                         if (!outcomeMeta.WasPartialAutoScan)
                         {
                             _underlineManager.StripAllProofingUnderlines(doc, clearTrackingList: true);
+                        }
+                        else
+                        {
+                            _underlineManager.HealPreExistingBakedWavyUnderlinesOnce(doc);
                         }
 
                         // Pure O(1) managed check — immune to user wdUnderlineSingle headings or hyperlinks!

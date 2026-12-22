@@ -27,6 +27,9 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
             // 2. Formula-Safe Batch Cell Converter Card
             _cardsPanel.Controls.Add(BuildBatchCellToolkitCard(cardWidth, innerWrap));
 
+            // 2A-0. Screen Wavy Underlines — Show / Hide (Session) Card
+            _cardsPanel.Controls.Add(BuildExcelWavyUnderlinesCard(cardWidth, innerWrap));
+
             // 2A. ZWSP & VLOOKUP / PivotTable Formula-Integrity Studio Card
             _cardsPanel.Controls.Add(BuildExcelZwspStudioCard(cardWidth, innerWrap));
 
@@ -115,6 +118,61 @@ namespace MyanmarSpellChecker.ExcelAddIn.UI
             card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             card.Controls.Add(btnRow, 0, r++);
 
+            return card;
+        }
+
+        private Control BuildExcelWavyUnderlinesCard(int cardWidth, int innerWrap)
+        {
+            Color accent = _isVisualUnderlineEnabled ? Color.FromArgb(24, 90, 188) : Color.FromArgb(180, 114, 8);
+            var card = CreateStyledCardContainer(cardWidth, accent);
+            int r = 0;
+
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(new Label
+            {
+                Text = UiLocalizer.Pick(
+                    "✦ Screen Wavy Underlines — Show / Hide (Session)",
+                    "✦ ဖန်သားပြင် မျဉ်းလှိုင်းများ ပြ/ဖျောက် (ယခုအကြိမ်)"),
+                Font = _fontBodyBold,
+                ForeColor = Color.FromArgb(18, 48, 104),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Margin = new Padding(0, 0, 0, 4)
+            }, 0, r++);
+
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(new Label
+            {
+                Text = _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick(
+                        "● Status: SHOWN (screen-only overlay — cell text color & saved .xlsx files are never modified)",
+                        "● အခြေအနေ — ပြသထားသည် (.xlsx ဖိုင်နှင့် Cell အရောင်ကို လုံးဝ မပြောင်းလဲပါ)")
+                    : UiLocalizer.Pick(
+                        "◌ Status: HIDDEN for this session (Proofing cards stay active; resets to Shown on restart)",
+                        "◌ အခြေအနေ — ယခုအကြိမ် ဖျောက်ထားသည် (စစ်ဆေးရေးကတ်များ ပုံမှန်အလုပ်လုပ်သည်)"),
+                Font = _fontSmallBold,
+                ForeColor = _isVisualUnderlineEnabled ? Color.FromArgb(18, 96, 52) : Color.FromArgb(113, 63, 18),
+                BackColor = _isVisualUnderlineEnabled ? Color.FromArgb(236, 250, 242) : Color.FromArgb(254, 249, 195),
+                AutoSize = true,
+                MaximumSize = new Size(innerWrap, 0),
+                Tag = WrapTag,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 4, 6, 4),
+                Margin = new Padding(0, 0, 0, 6)
+            }, 0, r++);
+
+            var btnToggle = CreateActionButton(
+                _isVisualUnderlineEnabled
+                    ? UiLocalizer.Pick("◌ Hide Screen Wavy Underlines (Keep Cards)", "◌ မျဉ်းလှိုင်းများ ဖျောက်ထားမည် (ကတ်များ ဆက်ပြမည်)")
+                    : UiLocalizer.Pick("● Show Screen Wavy Underlines", "● မျဉ်းလှိုင်းများ ပြန်ပြမည်"),
+                _isVisualUnderlineEnabled ? Color.FromArgb(236, 245, 255) : Color.FromArgb(24, 90, 188),
+                _isVisualUnderlineEnabled ? Color.FromArgb(20, 74, 158) : Color.White,
+                _isVisualUnderlineEnabled ? Color.FromArgb(186, 212, 246) : Color.FromArgb(20, 76, 162),
+                _fontSmallBold);
+            btnToggle.Click += (s, e) => RequestToggleVisualUnderlines?.Invoke(!_isVisualUnderlineEnabled);
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(btnToggle, 0, r++);
             return card;
         }
 

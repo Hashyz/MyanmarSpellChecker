@@ -11,7 +11,8 @@ using MyanmarSpellChecker.Core.Nlp;
 using MyanmarSpellChecker.Core.Official;
 using MyanmarSpellChecker.Core.Performance;
 using MyanmarSpellChecker.Core.Spreadsheet;
-using MyanmarSpellChecker.Core.Presentation;
+using MyanmarSpellChecker.Core.Presentation;
+
 using MyanmarSpellChecker.PowerPointAddIn.Interop;
 
 namespace MyanmarSpellChecker.PowerPointAddIn.UI
@@ -149,8 +150,10 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
         private readonly Label _lblStyleHint;
         private readonly Button _btnScopeSheet;
         private readonly Button _btnScopeSelection;
-        private readonly Button _btnScopeWorkbook;
-        private readonly Button _btnIncludeMasters;
+        private readonly Button _btnScopeWorkbook;
+
+        private readonly Button _btnIncludeMasters;
+
         private bool _includeSlideMasters;
         private readonly Button _btnScanNow;
         private readonly Button _btnFixAll;
@@ -233,6 +236,7 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
         private bool _suppressSearchTextChanged;
         private bool _showingSavedBookmarksView;
         private ProofingStyleMode _currentStyleMode = ProofingStyleMode.GeneralStandard;
+        private bool _isVisualUnderlineEnabled = true;
         private PresentationScanScope _currentScanScope = PresentationScanScope.ActiveSlide;
 
         // Events wired by ExcelThisAddIn
@@ -279,9 +283,12 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
         public event Func<string, bool>? RequestRemoveCustomWord;
 
         // Spreadsheet Toolkit Events
-        public event Action<bool>? RequestToggleIncludeMasters;
-        public event Action<bool>? RequestConvertLegacyFonts;
-        public event Action<bool>? RequestUnifyMyanmarFonts;
+        public event Action<bool>? RequestToggleIncludeMasters;
+
+        public event Action<bool>? RequestConvertLegacyFonts;
+
+        public event Action<bool>? RequestUnifyMyanmarFonts;
+
         public event Action<bool>? RequestInjectSmartSlideZwsp;
         public event Action<bool>? RequestRepairBrokenPdfText;
         public event Action? RequestPasteCleanClipboard;
@@ -289,8 +296,27 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
         public event Action<bool>? RequestRewriteToOfficialStyle;
         public event Action<bool>? RequestFormatPunctuation;
         public event Action<bool>? RequestStripAllZwsp;
+        public event Action<bool>? RequestToggleVisualUnderlines;
         public event Func<DocumentQualityReport>? RequestRefreshQualityReport;
         public event Action? RequestExportAuditWorkbook;
+
+        public bool IsVisualUnderlineEnabled => _isVisualUnderlineEnabled;
+
+        public void SetVisualUnderlineState(bool enabled)
+        {
+            if (_isVisualUnderlineEnabled == enabled)
+                return;
+
+            _isVisualUnderlineEnabled = enabled;
+            if (_activeTab == TaskPaneWorkspaceTab.Proofing)
+            {
+                RenderProofingCards();
+            }
+            else if (_activeTab == TaskPaneWorkspaceTab.Toolkit)
+            {
+                RenderToolkitWorkspace();
+            }
+        }
 
         public PowerPointProofingTaskPaneControl()
         {
@@ -2027,7 +2053,8 @@ namespace MyanmarSpellChecker.PowerPointAddIn.UI
                 _lblStyleHint.Height = MeasureSingleLineLabelHeight(_fontBrandStats, 5);
                 _btnScopeSheet.Height = segBtnH;
                 _btnScopeSelection.Height = segBtnH;
-                _btnScopeWorkbook.Height = segBtnH;
+                _btnScopeWorkbook.Height = segBtnH;
+
                 _btnIncludeMasters.Height = segBtnH;
 
                 int actionBtnH = MeasureSingleLineButtonHeight(_fontSmallBold, 13);

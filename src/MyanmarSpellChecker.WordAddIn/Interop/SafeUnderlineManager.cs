@@ -267,21 +267,49 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             public int GetHashCode(Word.Document obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr GetActiveWindow();
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
         private readonly Word.Application _app;
 
         public event Action<Word.Document, DocumentProofingItem, string>? IssueReplacedInDocument;
         private readonly List<TrackedRangeState> _trackedRanges = new List<TrackedRangeState>();
         private readonly HashSet<Word.Document> _documentsWithAppliedWavy =
             new HashSet<Word.Document>(DocumentIdentityComparer.Instance);
+        private readonly HashSet<Word.Document> _bakedWavyHealedDocuments =
+            new HashSet<Word.Document>(DocumentIdentityComparer.Instance);
         private readonly Dictionary<Word.Document, HashSet<long>> _noProofAppliedSpans =
             new Dictionary<Word.Document, HashSet<long>>(DocumentIdentityComparer.Instance);
         private readonly Timer _postSaveRestoreTimer;
         private Word.Document? _pendingRestoreDoc;
+        private bool _pendingRestoreIsModalOrBackstage;
+        private string _pendingPreSaveFullName = string.Empty;
+        private DateTime _pendingStripStartedUtc = DateTime.MinValue;
+        private DateTime _pendingModalClosedSeenUtc = DateTime.MinValue;
+        private int _pendingDeferralTicks;
+
+        /// <summary>
+        /// Session-safe visual underline visibility switch (defaults to <c>true</c> every time Word launches).
+        /// When <c>false</c>, Proofing cards, click-to-jump, Quick-Fix, and Review &amp; Fix remain 100% active
+        /// while zero <c>wdUnderlineWavy</c> marks are drawn on the document canvas.
+        /// </summary>
+        public bool IsVisualUnderlineEnabled { get; set; } = true;
+
+        public static bool IsAnyWavyUnderlineStyle(Word.WdUnderline u) =>
+            u == Word.WdUnderline.wdUnderlineWavy ||
+            u == Word.WdUnderline.wdUnderlineWavyHeavy ||
+            u == Word.WdUnderline.wdUnderlineWavyDouble;
 
         public SafeUnderlineManager(Word.Application app)
         {
             _app = app ?? throw new ArgumentNullException(nameof(app));
-            _postSaveRestoreTimer = new Timer { Interval = 450 };
+            _postSaveRestoreTimer = new Timer { Interval = 550 };
             _postSaveRestoreTimer.Tick += OnPostSaveRestoreTimerTick;
         }
 
@@ -554,15 +582,17 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             bool docNeverHadAddInWavy = (knownDocHasNoUnderlines == true) || !HasEverAppliedWavyUnderlines(doc);
             bool hasExistingTracked = !docNeverHadAddInWavy && HasTrackedInSpan(doc, containerStart, containerEnd, storySlotId);
             bool hasPotentialWavy = false;
-            if (!docNeverHadAddInWavy && allowResidualWavyScrub)
+            if (allowResidualWavyScrub)
             {
                 try
                 {
                     Word.WdUnderline cu = containerRange.Font.Underline;
-                    hasPotentialWavy = cu == Word.WdUnderline.wdUnderlineWavy || (int)cu == 9999999;
+                    hasPotentialWavy = IsAnyWavyUnderlineStyle(cu) || (int)cu == 9999999;
                 }
                 catch { }
             }
+
+            bool effectiveApplyVisual = applyVisualUnderline && IsVisualUnderlineEnabled;
 
             // Fast no-op path: nothing to strip, no stray wavy underline, no unshielded Myanmar text, and no issues -> touch ZERO COM properties!
             if (issues.Count == 0 && !hasExistingTracked && !hasPotentialWavy && !needsNoProofSync)
@@ -601,14 +631,14 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     RestoreAndRemoveTrackedInSpan(doc, containerStart, containerEnd, storySlotId);
                 }
 
-                // 1b. Scrub any residual/inherited wdUnderlineWavy (e.g. from pasting over wavy text or typing spaces/numbers)
+                // 1b. Scrub any residual/inherited/baked wdUnderlineWavy (e.g. from Save As in an older build, pasting over wavy text, or typing spaces)
                 // while 100% preserving user underlines such as wdUnderlineSingle on 'အကြောင်းအရာ ။' and hyperlinks
                 if (hasPotentialWavy)
                 {
                     ScrubResidualWavyUnderlines(containerRange);
                 }
 
-                if (!applyVisualUnderline && issues.Count > 0)
+                if (!effectiveApplyVisual && issues.Count > 0)
                 {
                     return CreateUnboundProofingItems(
                         storyName,
@@ -739,30 +769,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                 // ONLY when the caret does NOT sit on/inside any newly bound issue span (otherwise Word's word-at-IP rule strips the last pasted word's wavy underline!).
                 if (!insideSharedBatch)
                 {
-                    try
-                    {
-                        Word.Selection? sel = _app.Selection;
-                        if (sel != null && sel.Start == sel.End && sel.Font.Underline == Word.WdUnderline.wdUnderlineWavy)
-                        {
-                            int selPos = sel.Start;
-                            bool touchesBoundIssue = false;
-                            for (int bi = 0; bi < boundItems.Count; bi++)
-                            {
-                                if (selPos >= boundItems[bi].CachedStart && selPos <= boundItems[bi].CachedEnd)
-                                {
-                                    touchesBoundIssue = true;
-                                    break;
-                                }
-                            }
-
-                            if (!touchesBoundIssue)
-                            {
-                                sel.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                                sel.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                            }
-                        }
-                    }
-                    catch { }
+                    ClearCollapsedCaretInheritedWavyUnderline(doc);
                 }
             }
             catch
@@ -778,6 +785,41 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             }
 
             return boundItems;
+        }
+
+        /// <summary>
+        /// Prevents a collapsed typing caret right after a flagged word/space from inheriting <c>wdUnderlineWavy</c>
+        /// onto subsequent typed words (such as 'ဖြင့်လည်းကောင်း၊ '), while keeping wavy underlines on active bound words intact.
+        /// </summary>
+        private void ClearCollapsedCaretInheritedWavyUnderline(Word.Document doc)
+        {
+            try
+            {
+                Word.Selection? sel = _app.Selection;
+                if (sel != null && sel.Start == sel.End && IsAnyWavyUnderlineStyle(sel.Font.Underline))
+                {
+                    int selPos = sel.Start;
+                    bool touchesTrackedIssue = false;
+                    for (int ti = 0; ti < _trackedRanges.Count; ti++)
+                    {
+                        var tr = _trackedRanges[ti];
+                        if (!ReferenceEquals(tr.Document, doc))
+                            continue;
+                        if (selPos >= tr.CachedStart && selPos <= tr.CachedEnd)
+                        {
+                            touchesTrackedIssue = true;
+                            break;
+                        }
+                    }
+
+                    if (!touchesTrackedIssue)
+                    {
+                        sel.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                        sel.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                    }
+                }
+            }
+            catch { }
         }
 
         /// <summary>
@@ -813,6 +855,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     UiLocalizer.Pick("Myanmar Spell Check", "မြန်မာစာ စာလုံးပေါင်းစစ်ဆေးခြင်း"),
                     out undoRecord);
                 batchAction();
+                ClearCollapsedCaretInheritedWavyUnderline(doc);
             }
             catch
             {
@@ -836,11 +879,11 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             if (doc != null)
             {
                 _documentsWithAppliedWavy.Remove(doc);
+                _bakedWavyHealedDocuments.Remove(doc);
                 _noProofAppliedSpans.Remove(doc);
                 if (ReferenceEquals(_pendingRestoreDoc, doc))
                 {
-                    _postSaveRestoreTimer.Stop();
-                    _pendingRestoreDoc = null;
+                    ClearPendingSaveOrPrintRestoreState();
                 }
             }
 
@@ -1504,9 +1547,13 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
         }
 
         /// <summary>
-        /// Strips all temporary Red/Blue wavy underlines and restores original user underlines (such as wdUnderlineSingle).
+        /// Strips all temporary Red/Blue/Amber/Purple wavy underlines across the document and restores original user underlines
+        /// (such as wdUnderlineSingle on 'အကြောင်းအရာ ။' or wdUnderlineDouble headings).
         /// </summary>
-        public void StripAllProofingUnderlines(Word.Document doc, bool clearTrackingList = true)
+        public void StripAllProofingUnderlines(
+            Word.Document doc,
+            bool clearTrackingList = true,
+            bool scrubUntrackedAcrossAllStories = false)
         {
             if (doc == null) return;
 
@@ -1545,12 +1592,15 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
                     }
                 }
 
-                if (clearTrackingList)
+                if (clearTrackingList || scrubUntrackedAcrossAllStories)
                 {
-                    // Always scrub any residual or saved wdUnderlineWavy across main body (< 1ms via native C++ Find when clean,
-                    // 100% preserving user wdUnderlineSingle / wdUnderlineDouble headings!).
-                    ScrubResidualWavyUnderlines(doc.Content);
-                    _documentsWithAppliedWavy.Remove(doc);
+                    // Scrub any residual, inherited, or baked wdUnderlineWavy across ALL stories & shapes
+                    // (< 2ms via native C++ Find when clean, 100% preserving user wdUnderlineSingle / wdUnderlineDouble / hyperlinks!).
+                    ScrubAllWavyUnderlinesAcrossAllStories(doc);
+                    if (clearTrackingList)
+                    {
+                        _documentsWithAppliedWavy.Remove(doc);
+                    }
                 }
             }
             catch
@@ -1565,28 +1615,379 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
         }
 
         /// <summary>
-        /// Called on DocumentBeforeSave and DocumentBeforePrint:
-        /// Strips temporary wavy underlines (restoring original user underlines) before Word saves/prints,
-        /// and schedules automatic restoration of wavy underlines on remaining unfixed errors 450ms later
-        /// while keeping Document.Saved = true.
+        /// Auto-heals an opened .docx that already contains old baked-in <c>wdUnderlineWavy</c> formatting
+        /// (e.g., from Save As in an earlier version) before the add-in applies fresh proofing underlines,
+        /// preserving <c>wdUnderlineSingle</c>, <c>wdUnderlineDouble</c>, hyperlinks, and <c>Document.Saved</c>.
         /// </summary>
-        public void TemporarilyStripForSaveOrPrint(Word.Document doc)
+        public int HealPreExistingBakedWavyUnderlinesOnce(Word.Document? doc)
+        {
+            if (doc == null || !_bakedWavyHealedDocuments.Add(doc))
+                return 0;
+
+            if (GetTrackedCountForDocument(doc) > 0)
+                return 0;
+
+            bool wasSaved = false;
+            try { wasSaved = doc.Saved; } catch { }
+            Word.UndoRecord? undoRecord = null;
+            bool startedOwnUndo = false;
+            bool prevScreenUpdating = true;
+            int healed = 0;
+
+            try
+            {
+                try { prevScreenUpdating = _app.ScreenUpdating; _app.ScreenUpdating = false; } catch { }
+                startedOwnUndo = TryBeginOwnUndoRecord(
+                    UiLocalizer.Pick("Heal Saved Wavy Underlines", "သိမ်းမိသော မျဉ်းလှိုင်းဟောင်းများ သန့်စင်ခြင်း"),
+                    out undoRecord);
+                healed = ScrubAllWavyUnderlinesAcrossAllStories(doc);
+            }
+            catch
+            {
+                // Ignore protected document errors
+            }
+            finally
+            {
+                EndOwnUndoAndPreserveSaved(undoRecord, startedOwnUndo, doc, wasSaved);
+                try { _app.ScreenUpdating = prevScreenUpdating; } catch { }
+            }
+
+            return healed;
+        }
+
+        /// <summary>
+        /// Restores tracked user underlines and deep-scrubs all wavy underlines across either a selected range
+        /// or every story &amp; shape in <paramref name="doc"/>, returning the total number of wavy runs removed.
+        /// Caller controls <c>UndoRecord</c> and <c>Document.Saved</c> so user-invoked 1-Click Cleanup stays saveable &amp; Ctrl+Z undoable.
+        /// </summary>
+        public int DeepRemoveWavyUnderlinesInScope(Word.Document doc, Word.Range? selectionScope = null)
+        {
+            if (doc == null)
+                return 0;
+
+            int removed = 0;
+            if (selectionScope != null)
+            {
+                int selStart = selectionScope.Start;
+                int selEnd = selectionScope.End;
+                for (int i = _trackedRanges.Count - 1; i >= 0; i--)
+                {
+                    var tracked = _trackedRanges[i];
+                    if (!ReferenceEquals(tracked.Document, doc))
+                        continue;
+
+                    try
+                    {
+                        int rs = tracked.Range.Start;
+                        int re = tracked.Range.End;
+                        if (re > selStart && rs < selEnd)
+                        {
+                            if (IsAnyWavyUnderlineStyle(tracked.Range.Font.Underline))
+                                removed++;
+                            tracked.Range.Font.Underline = tracked.OriginalUnderline;
+                            tracked.Range.Font.UnderlineColor = tracked.OriginalUnderlineColor;
+                            _trackedRanges.RemoveAt(i);
+                        }
+                    }
+                    catch
+                    {
+                        _trackedRanges.RemoveAt(i);
+                    }
+                }
+
+                removed += ScrubResidualWavyUnderlines(selectionScope);
+                return removed;
+            }
+
+            if (ReferenceEquals(_pendingRestoreDoc, doc))
+            {
+                ClearPendingSaveOrPrintRestoreState();
+            }
+
+            for (int i = _trackedRanges.Count - 1; i >= 0; i--)
+            {
+                var tracked = _trackedRanges[i];
+                if (!ReferenceEquals(tracked.Document, doc))
+                    continue;
+
+                try
+                {
+                    if (IsAnyWavyUnderlineStyle(tracked.Range.Font.Underline))
+                        removed++;
+                    tracked.Range.Font.Underline = tracked.OriginalUnderline;
+                    tracked.Range.Font.UnderlineColor = tracked.OriginalUnderlineColor;
+                }
+                catch { }
+
+                _trackedRanges.RemoveAt(i);
+            }
+
+            removed += ScrubAllWavyUnderlinesAcrossAllStories(doc);
+            _documentsWithAppliedWavy.Remove(doc);
+            _bakedWavyHealedDocuments.Add(doc);
+            return removed;
+        }
+
+        /// <summary>
+        /// Hides all wavy underlines on the page while keeping every cached <see cref="DocumentProofingItem"/>
+        /// and Task Pane card 100% live and navigable.
+        /// </summary>
+        public void HideVisualUnderlinesKeepIssues(Word.Document? doc)
+        {
+            IsVisualUnderlineEnabled = false;
+            ClearPendingSaveOrPrintRestoreState();
+            if (doc != null)
+            {
+                StripAllProofingUnderlines(doc, clearTrackingList: true, scrubUntrackedAcrossAllStories: true);
+            }
+        }
+
+        /// <summary>
+        /// Re-enables on-page wavy underlines and immediately paints wavy underlines back onto active cached issues.
+        /// </summary>
+        public void ShowVisualUnderlinesForCachedIssues(
+            Word.Document? doc,
+            IReadOnlyList<DocumentProofingItem>? cachedItems,
+            int maxLiveUnderlines = MaxLiveWavyUnderlinesPerDocument)
+        {
+            IsVisualUnderlineEnabled = true;
+            if (doc == null || cachedItems == null || cachedItems.Count == 0)
+                return;
+
+            int cap = Math.Max(10, maxLiveUnderlines);
+            ExecuteInSharedProofingBatch(doc, () =>
+            {
+                int tracked = GetTrackedCountForDocument(doc);
+                for (int i = 0; i < cachedItems.Count && tracked < cap; i++)
+                {
+                    var item = cachedItems[i];
+                    if (item == null || item.IsResolved)
+                        continue;
+
+                    Word.Range? r = EnsureTargetRangeResolved(doc, item);
+                    if (r == null)
+                        continue;
+
+                    try
+                    {
+                        string live = CleanWordControlChars(r.Text ?? string.Empty);
+                        string expected = CleanWordControlChars(item.Issue.OriginalText ?? string.Empty);
+                        if (!string.Equals(live, expected, StringComparison.Ordinal))
+                            continue;
+
+                        Word.WdUnderline origUl = r.Font.Underline;
+                        Word.WdColor origCol = Word.WdColor.wdColorAutomatic;
+                        if (origUl != Word.WdUnderline.wdUnderlineNone &&
+                            !IsAnyWavyUnderlineStyle(origUl) &&
+                            (int)origUl != 9999999)
+                        {
+                            origCol = r.Font.UnderlineColor;
+                        }
+                        else
+                        {
+                            origUl = Word.WdUnderline.wdUnderlineNone;
+                        }
+
+                        Word.WdColor appCol = GetUnderlineColorForIssue(item.Issue);
+                        r.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
+                        r.Font.UnderlineColor = appCol;
+                        item.OriginalUnderline = origUl;
+                        item.OriginalUnderlineColor = origCol;
+                        _documentsWithAppliedWavy.Add(doc);
+                        _trackedRanges.Add(new TrackedRangeState
+                        {
+                            Document = doc,
+                            Range = r,
+                            StorySlotId = item.StorySlotId,
+                            CachedStart = r.Start,
+                            CachedEnd = r.End,
+                            OriginalUnderline = origUl,
+                            OriginalUnderlineColor = origCol,
+                            AppliedUnderlineColor = appCol
+                        });
+                        tracked++;
+                    }
+                    catch { }
+                }
+            });
+        }
+
+        public static int ScrubAllWavyUnderlinesAcrossAllStories(Word.Document doc)
+        {
+            if (doc == null)
+                return 0;
+
+            int total = 0;
+            try
+            {
+                foreach (Word.Range story in WordDocumentToolkitService.EnumerateDocumentStories(doc))
+                {
+                    total += ScrubResidualWavyUnderlines(story);
+                }
+            }
+            catch
+            {
+                try { total += ScrubResidualWavyUnderlines(doc.Content); } catch { }
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// Called on DocumentBeforeSave and DocumentBeforePrint:
+        /// Strips temporary AND residual wavy underlines across all stories before Word saves/prints.
+        /// When <paramref name="isModalOrBackstageFlow"/> is <c>true</c> (<c>Save As</c>, <c>Browse</c>, <c>Export PDF</c>, or <c>Print</c>),
+        /// never re-applies wavy underlines while the Save As / Print dialog or Backstage view is open — restoring only after
+        /// the save dialog completes or when the user returns to the document canvas.
+        /// </summary>
+        public void TemporarilyStripForSaveOrPrint(Word.Document doc) =>
+            TemporarilyStripForSaveOrPrint(doc, isModalOrBackstageFlow: false);
+
+        public void TemporarilyStripForSaveOrPrint(Word.Document doc, bool isModalOrBackstageFlow)
         {
             if (doc == null) return;
 
-            StripAllProofingUnderlines(doc, clearTrackingList: false);
+            StripAllProofingUnderlines(doc, clearTrackingList: false, scrubUntrackedAcrossAllStories: true);
+            if (!IsVisualUnderlineEnabled)
+            {
+                ClearPendingSaveOrPrintRestoreState();
+                return;
+            }
+
             _pendingRestoreDoc = doc;
+            _pendingRestoreIsModalOrBackstage = isModalOrBackstageFlow;
+            _pendingPreSaveFullName = SafeGetDocumentFullName(doc);
+            _pendingStripStartedUtc = DateTime.UtcNow;
+            _pendingModalClosedSeenUtc = DateTime.MinValue;
+            _pendingDeferralTicks = 0;
             _postSaveRestoreTimer.Stop();
             _postSaveRestoreTimer.Start();
         }
 
-        private void OnPostSaveRestoreTimerTick(object? sender, EventArgs e)
+        /// <summary>
+        /// Called when the user clicks or moves the cursor back inside the document editor after a Backstage
+        /// <c>Save As</c>, <c>Export PDF</c>, or <c>Print</c> flow so wavy underlines smoothly reappear once editing resumes.
+        /// </summary>
+        public void NotifyUserReturnedToDocument(Word.Document? doc)
+        {
+            if (doc == null || _pendingRestoreDoc == null || !ReferenceEquals(_pendingRestoreDoc, doc))
+                return;
+            if (!IsVisualUnderlineEnabled)
+            {
+                ClearPendingSaveOrPrintRestoreState();
+                return;
+            }
+            if ((DateTime.UtcNow - _pendingStripStartedUtc).TotalMilliseconds < 750)
+                return;
+            if (IsWordModalDialogOpen(doc))
+                return;
+
+            RestorePendingTrackedUnderlinesNow();
+        }
+
+        private void ClearPendingSaveOrPrintRestoreState()
         {
             _postSaveRestoreTimer.Stop();
-            Word.Document? doc = _pendingRestoreDoc;
             _pendingRestoreDoc = null;
+            _pendingRestoreIsModalOrBackstage = false;
+            _pendingPreSaveFullName = string.Empty;
+            _pendingStripStartedUtc = DateTime.MinValue;
+            _pendingModalClosedSeenUtc = DateTime.MinValue;
+            _pendingDeferralTicks = 0;
+        }
 
-            if (doc == null) return;
+        private static string SafeGetDocumentFullName(Word.Document doc)
+        {
+            try { return doc.FullName ?? string.Empty; }
+            catch { return string.Empty; }
+        }
+
+        private bool IsWordModalDialogOpen(Word.Document doc)
+        {
+            try
+            {
+                int docWinHwnd = 0;
+                try { docWinHwnd = doc.ActiveWindow?.Hwnd ?? _app.ActiveWindow?.Hwnd ?? 0; } catch { }
+                if (docWinHwnd != 0 && !IsWindowEnabled(new IntPtr(docWinHwnd)))
+                    return true;
+
+                IntPtr activeHwnd = GetActiveWindow();
+                if (activeHwnd != IntPtr.Zero)
+                {
+                    var cls = new System.Text.StringBuilder(64);
+                    if (GetClassName(activeHwnd, cls, cls.Capacity) > 0)
+                    {
+                        string clsName = cls.ToString();
+                        if (!string.Equals(clsName, "OpusApp", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private void OnPostSaveRestoreTimerTick(object? sender, EventArgs e)
+        {
+            Word.Document? doc = _pendingRestoreDoc;
+            if (doc == null || !IsVisualUnderlineEnabled)
+            {
+                ClearPendingSaveOrPrintRestoreState();
+                return;
+            }
+
+            _pendingDeferralTicks++;
+            if (_pendingDeferralTicks > 1200)
+            {
+                // Safety timeout (~11 minutes): stop background timer; NotifyUserReturnedToDocument will still restore on click.
+                _postSaveRestoreTimer.Stop();
+                return;
+            }
+
+            // Never restore while any modal Save As (#32770) or Print dialog is open!
+            if (IsWordModalDialogOpen(doc))
+            {
+                _pendingModalClosedSeenUtc = DateTime.MinValue;
+                return;
+            }
+
+            if (_pendingRestoreIsModalOrBackstage)
+            {
+                // In Save As / Export PDF / Print flows, only auto-restore from timer if doc.FullName already changed
+                // (proving Word finished writing the new Save As file) AND 900 ms settle time has elapsed after dialog close.
+                // Otherwise (Backstage Save a Copy / Export PDF / Cancel), wait cleanly for NotifyUserReturnedToDocument!
+                string currentFullName = SafeGetDocumentFullName(doc);
+                bool fullNameChanged = !string.IsNullOrEmpty(currentFullName) &&
+                                       !string.Equals(currentFullName, _pendingPreSaveFullName, StringComparison.OrdinalIgnoreCase);
+                if (!fullNameChanged)
+                {
+                    if (_pendingDeferralTicks >= 30)
+                    {
+                        _postSaveRestoreTimer.Stop();
+                    }
+                    return;
+                }
+
+                if (_pendingModalClosedSeenUtc == DateTime.MinValue)
+                {
+                    _pendingModalClosedSeenUtc = DateTime.UtcNow;
+                    return;
+                }
+                if ((DateTime.UtcNow - _pendingModalClosedSeenUtc).TotalMilliseconds < 900)
+                {
+                    return;
+                }
+            }
+
+            RestorePendingTrackedUnderlinesNow();
+        }
+
+        private void RestorePendingTrackedUnderlinesNow()
+        {
+            Word.Document? doc = _pendingRestoreDoc;
+            ClearPendingSaveOrPrintRestoreState();
+
+            if (doc == null || !IsVisualUnderlineEnabled)
+                return;
 
             Word.UndoRecord? undoRecord = null;
             bool startedOwnUndo = false;
@@ -2121,66 +2522,90 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
         }
 
         /// <summary>
-        /// Clears any stray or inherited wdUnderlineWavy inside containerRange (e.g. from pasting over wavy text
-        /// or Word inheriting wavy underline onto numbers/spaces/punctuation) using Word's native C++ formatted Find
-        /// instead of O(Words x Characters) COM iteration, while 100% preserving wdUnderlineSingle and hyperlinks.
+        /// Clears any stray, inherited, or baked wavy underline (<c>wdUnderlineWavy</c>, <c>wdUnderlineWavyHeavy</c>, <c>wdUnderlineWavyDouble</c>)
+        /// inside <paramref name="containerRange"/> using Word's native C++ formatted Find instead of O(Words x Characters) COM iteration,
+        /// while 100% preserving <c>wdUnderlineSingle</c>, <c>wdUnderlineDouble</c>, and hyperlinks. Returns the number of wavy spans scrubbed.
         /// </summary>
-        private static void ScrubResidualWavyUnderlines(Word.Range containerRange)
+        internal static int ScrubResidualWavyUnderlines(Word.Range containerRange)
         {
+            int scrubbed = 0;
             try
             {
                 Word.WdUnderline u = containerRange.Font.Underline;
-                if (u == Word.WdUnderline.wdUnderlineNone || u == Word.WdUnderline.wdUnderlineSingle || u == Word.WdUnderline.wdUnderlineDouble)
-                    return;
+                if (u == Word.WdUnderline.wdUnderlineNone ||
+                    u == Word.WdUnderline.wdUnderlineSingle ||
+                    u == Word.WdUnderline.wdUnderlineDouble ||
+                    u == Word.WdUnderline.wdUnderlineThick ||
+                    u == Word.WdUnderline.wdUnderlineWords ||
+                    u == Word.WdUnderline.wdUnderlineDotted ||
+                    u == Word.WdUnderline.wdUnderlineDash)
+                {
+                    return 0;
+                }
 
-                if (u == Word.WdUnderline.wdUnderlineWavy)
+                if (IsAnyWavyUnderlineStyle(u))
                 {
                     containerRange.Font.Underline = Word.WdUnderline.wdUnderlineNone;
                     containerRange.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
-                    return;
+                    return 1;
                 }
 
                 // wdUndefined (9999999) means mixed underline styles exist inside containerRange (e.g. hyperlinks + plain text, or wavy + plain text).
-                // Jump directly to wdUnderlineWavy runs via Word's native C++ Find engine (1 COM call when clean, zero character loops!).
+                // Jump directly to wavy runs via Word's native C++ Find engine (1 COM call when clean, zero character loops!).
                 if ((int)u == 9999999)
                 {
                     int origStart = containerRange.Start;
                     int origEnd = containerRange.End;
                     if (origEnd <= origStart)
-                        return;
+                        return 0;
 
-                    Word.Range findScope = containerRange.Duplicate;
-                    findScope.SetRange(origStart, origEnd);
-                    Word.Find find = findScope.Find;
-                    find.ClearFormatting();
-                    find.Font.Underline = Word.WdUnderline.wdUnderlineWavy;
-                    find.Text = string.Empty;
-                    find.Forward = true;
-                    find.Wrap = Word.WdFindWrap.wdFindStop;
-                    find.Format = true;
-                    find.MatchCase = false;
-                    find.MatchWholeWord = false;
-                    find.MatchWildcards = false;
-                    find.MatchSoundsLike = false;
-                    find.MatchAllWordForms = false;
-
-                    int guard = 0;
-                    int prevNextPos = -1;
-                    while (guard++ < 2048 && find.Execute())
+                    Word.WdUnderline[] wavyStyles =
                     {
-                        int hitStart = findScope.Start;
-                        int hitEnd = findScope.End;
-                        if (hitStart < origStart || hitEnd > origEnd)
+                        Word.WdUnderline.wdUnderlineWavy,
+                        Word.WdUnderline.wdUnderlineWavyHeavy,
+                        Word.WdUnderline.wdUnderlineWavyDouble
+                    };
+
+                    for (int ws = 0; ws < wavyStyles.Length; ws++)
+                    {
+                        Word.WdUnderline curAfterPass = containerRange.Font.Underline;
+                        if ((int)curAfterPass != 9999999 && !IsAnyWavyUnderlineStyle(curAfterPass))
                             break;
 
-                        findScope.Font.Underline = Word.WdUnderline.wdUnderlineNone;
-                        findScope.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                        Word.Range findScope = containerRange.Duplicate;
+                        findScope.SetRange(origStart, origEnd);
+                        Word.Find find = findScope.Find;
+                        find.ClearFormatting();
+                        find.Font.Underline = wavyStyles[ws];
+                        find.Text = string.Empty;
+                        find.Forward = true;
+                        find.Wrap = Word.WdFindWrap.wdFindStop;
+                        find.Format = true;
+                        find.MatchCase = false;
+                        find.MatchWholeWord = false;
+                        find.MatchWildcards = false;
+                        find.MatchSoundsLike = false;
+                        find.MatchAllWordForms = false;
 
-                        int nextPos = Math.Max(hitStart + 1, hitEnd);
-                        if (nextPos <= prevNextPos || nextPos >= origEnd)
-                            break;
-                        prevNextPos = nextPos;
-                        findScope.SetRange(nextPos, origEnd);
+                        int guard = 0;
+                        int prevNextPos = -1;
+                        while (guard++ < 2048 && find.Execute())
+                        {
+                            int hitStart = findScope.Start;
+                            int hitEnd = findScope.End;
+                            if (hitStart < origStart || hitEnd > origEnd)
+                                break;
+
+                            findScope.Font.Underline = Word.WdUnderline.wdUnderlineNone;
+                            findScope.Font.UnderlineColor = Word.WdColor.wdColorAutomatic;
+                            scrubbed++;
+
+                            int nextPos = Math.Max(hitStart + 1, hitEnd);
+                            if (nextPos <= prevNextPos || nextPos >= origEnd)
+                                break;
+                            prevNextPos = nextPos;
+                            findScope.SetRange(nextPos, origEnd);
+                        }
                     }
                 }
             }
@@ -2188,6 +2613,7 @@ namespace MyanmarSpellChecker.WordAddIn.Interop
             {
                 // Ignore locked/protected range errors
             }
+            return scrubbed;
         }
 
         private static bool ContainsMyanmarCharacters(string text)

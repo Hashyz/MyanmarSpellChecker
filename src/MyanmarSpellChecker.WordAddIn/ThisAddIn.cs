@@ -53,6 +53,7 @@ namespace MyanmarSpellChecker.WordAddIn
         private MyanmarProofingEngine? _proofingEngine;
         private ProofingStyleMode _pendingStyleMode = ProofingStyleMode.GeneralStandard;
         private bool _pendingLiveAutoScan = true;
+        private bool _pendingVisualUnderlines = true;
         private SafeUnderlineManager? _underlineManager;
         private StaDocumentScanner? _documentScanner;
         private WordContextMenuHandler? _contextMenuHandler;
@@ -249,7 +250,10 @@ namespace MyanmarSpellChecker.WordAddIn
                 : localAppDb;
 
             _pendingStyleMode = LoadSavedStyleMode();
-            _underlineManager = new SafeUnderlineManager(_wordApp!);
+            _underlineManager = new SafeUnderlineManager(_wordApp!)
+            {
+                IsVisualUnderlineEnabled = _pendingVisualUnderlines
+            };
             _underlineManager.IssueReplacedInDocument += RecordWordSessionFix;
 
             string dbPathSnapshot = _databaseFilePath;
@@ -462,6 +466,7 @@ namespace MyanmarSpellChecker.WordAddIn
                 Word.Document? activeDoc = _wordApp.ActiveDocument;
                 if (activeDoc != null && activeDoc.Content.End > 1)
                 {
+                    _underlineManager.HealPreExistingBakedWavyUnderlinesOnce(activeDoc);
                     _documentScanner.ScheduleDeferredFullDocumentScan(380);
                 }
             }
@@ -492,6 +497,7 @@ namespace MyanmarSpellChecker.WordAddIn
         {
             AddInDiagnostics.SafeExecute("OnWindowSelectionChange", () =>
             {
+                try { _underlineManager?.NotifyUserReturnedToDocument(_wordApp?.ActiveDocument); } catch { }
                 _documentScanner?.NotifySelectionActivity(sel);
                 _contextMenuHandler?.OnWindowSelectionChange(sel);
             });
@@ -580,11 +586,15 @@ namespace MyanmarSpellChecker.WordAddIn
 
                 if (ctrl != null && _documentScanner != null)
                 {
+                    ctrl.SetVisualUnderlineState(_underlineManager?.IsVisualUnderlineEnabled ?? _pendingVisualUnderlines);
                     ctrl.SetEcoModeState(EcoPerformanceGovernor.CurrentPreference, _documentScanner.IsEcoActive);
                     ctrl.SetScanOutcomeMetadata(_documentScanner.GetLastScanMetadata(doc));
                     ctrl.RenderIssues(_documentScanner.GetCachedIssues(doc));
                 }
+                _underlineManager?.NotifyUserReturnedToDocument(doc);
                 _ribbonUi?.InvalidateControl("BtnToggleTaskPane");
+                _ribbonUi?.InvalidateControl("BtnToggleVisualUnderlines");
+                _ribbonUi?.InvalidateControl("ChkShowWavyUnderlines");
             });
         }
 
@@ -592,6 +602,7 @@ namespace MyanmarSpellChecker.WordAddIn
         {
             AddInDiagnostics.SafeExecute("OnDocumentOpen", () =>
             {
+                _underlineManager?.HealPreExistingBakedWavyUnderlinesOnce(doc);
                 GetOrCreateActiveWindowTaskPaneControl(autoShow: true);
                 EnforceActiveWindowStartupPaneWidth(forceIfNarrow: false);
                 _documentScanner?.ScheduleDeferredFullDocumentScan(520);
@@ -609,11 +620,12 @@ namespace MyanmarSpellChecker.WordAddIn
 
         private void OnDocumentBeforeSave(Word.Document doc, ref bool saveAsUI, ref bool cancel)
         {
+            bool isSaveAsDialogFlow = saveAsUI;
             AddInDiagnostics.SafeExecute("OnDocumentBeforeSave", () =>
             {
-                // Strip temporary Red/Blue wavy underlines (restoring original user underlines like wdUnderlineSingle)
-                // before Word writes the .docx file, then automatically restore wavy underlines on unfixed issues 450ms later
-                _underlineManager?.TemporarilyStripForSaveOrPrint(doc);
+                // Strip temporary AND residual wavy underlines across all stories before Word writes the .docx/.pdf file.
+                // When saveAsUI is true, keep wavy lines stripped while the Save As dialog / Backstage view is open!
+                _underlineManager?.TemporarilyStripForSaveOrPrint(doc, isModalOrBackstageFlow: isSaveAsDialogFlow);
             });
         }
 
@@ -621,8 +633,8 @@ namespace MyanmarSpellChecker.WordAddIn
         {
             AddInDiagnostics.SafeExecute("OnDocumentBeforePrint", () =>
             {
-                // Strip temporary Red/Blue wavy underlines before printing, then restore 450ms later
-                _underlineManager?.TemporarilyStripForSaveOrPrint(doc);
+                // Strip temporary AND residual wavy underlines across all stories while Print / Backstage Print is active!
+                _underlineManager?.TemporarilyStripForSaveOrPrint(doc, isModalOrBackstageFlow: true);
             });
         }
 
@@ -794,6 +806,7 @@ namespace MyanmarSpellChecker.WordAddIn
                     ctrl.SetEngineWarmupState();
                     ctrl.SetStyleMode(_pendingStyleMode);
                 }
+                ctrl.SetVisualUnderlineState(_underlineManager?.IsVisualUnderlineEnabled ?? _pendingVisualUnderlines);
                 ctrl.SetEcoModeState(
                     EcoPerformanceGovernor.CurrentPreference,
                     _documentScanner?.IsEcoActive ?? EcoPerformanceGovernor.Hardware.IsLowSpecHardware);
@@ -1256,6 +1269,8 @@ namespace MyanmarSpellChecker.WordAddIn
             ctrl.RequestFormatPunctuation += selectionOnly => ExecuteToolkitFormatPunctuation(selectionOnly);
             ctrl.RequestStripAllZwsp += selectionOnly => ExecuteToolkitStripAllZwsp(selectionOnly);
             ctrl.RequestInsertSmartWordWrapZwsp += selectionOnly => ExecuteToolkitSmartWordWrapZwsp(selectionOnly);
+            ctrl.RequestToggleVisualUnderlines += enabled => SetWordVisualUnderlinesFromUi(enabled);
+            ctrl.RequestRemoveAllWavyUnderlines += selectionOnly => ExecuteToolkitRemoveAllWavyUnderlines(selectionOnly);
             ctrl.RequestInsertOfficialTemplate += (kind, dt) => ExecuteInsertOfficialTemplate(kind, dt);
             ctrl.RequestRefreshQualityReport += () => BuildActiveDocumentQualityReport();
             ctrl.RequestExportAuditCertificate += ExecuteExportAuditCertificate;
@@ -1434,6 +1449,67 @@ namespace MyanmarSpellChecker.WordAddIn
             {
                 _documentScanner.InvalidateParagraphCache(doc);
                 _documentScanner.ScanFullDocumentAsync(allowSmartPartialAutoScan: true);
+            }
+
+            ctrl?.ShowToastBanner(res.UserMessage, res.Success);
+        }
+
+        private void SetWordVisualUnderlinesFromUi(bool enabled)
+        {
+            _pendingVisualUnderlines = enabled;
+            Word.Document? doc = null;
+            try { doc = _wordApp?.ActiveDocument; } catch { }
+
+            if (_underlineManager != null)
+            {
+                if (!enabled)
+                {
+                    _underlineManager.HideVisualUnderlinesKeepIssues(doc);
+                }
+                else
+                {
+                    var cached = (doc != null && _documentScanner != null)
+                        ? _documentScanner.GetCachedIssues(doc)
+                        : null;
+                    int cap = EcoPerformanceGovernor.ComputeBudgets(isLargeFile: false).WordVisualUnderlineCap;
+                    _underlineManager.ShowVisualUnderlinesForCachedIssues(doc, cached, cap);
+                }
+            }
+
+            foreach (var kv in _windowTaskPanes.Values)
+            {
+                try { kv.Control.SetVisualUnderlineState(enabled); } catch { }
+            }
+
+            _ribbonUi?.InvalidateControl("BtnToggleVisualUnderlines");
+            _ribbonUi?.InvalidateControl("ChkShowWavyUnderlines");
+
+            var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: false);
+            ctrl?.ShowToastBanner(
+                enabled
+                    ? UiLocalizer.Pick(
+                        "● Page wavy underlines enabled (auto-stripped on Save, Save As & Print).",
+                        "● စာမျက်နှာပေါ်၌ စစ်ဆေးရေး မျဉ်းလှိုင်းပြသမှုကို ပြန်ဖွင့်လိုက်ပါပြီ။")
+                    : UiLocalizer.Pick(
+                        "◌ Page wavy underlines hidden for this session — Proofing cards remain 100% active.",
+                        "◌ ယခုအကြိမ်အတွက် စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများကို ဖျောက်ထားလိုက်ပါပြီ — စစ်ဆေးရေးကတ်များ ဆက်လက်အလုပ်လုပ်ပါသည်။"));
+        }
+
+        private void ExecuteToolkitRemoveAllWavyUnderlines(bool selectionOnly)
+        {
+            if (_wordApp == null) return;
+            Word.Document? doc = _wordApp.ActiveDocument;
+
+            var ctrl = GetOrCreateActiveWindowTaskPaneControl(autoShow: true);
+            ToolkitActionSummary res = _toolkitService.CleanAllWavyUnderlinesInDocument(
+                _wordApp,
+                doc,
+                _underlineManager,
+                selectionOnly);
+
+            if (doc != null)
+            {
+                _documentScanner?.SuppressBuiltInEnglishSquigglesInDocumentOnce(doc);
             }
 
             ctrl?.ShowToastBanner(res.UserMessage, res.Success);
@@ -2311,11 +2387,23 @@ namespace MyanmarSpellChecker.WordAddIn
                         getPressed='GetLiveScanPressed'
                         onAction='OnRibbonToggleLiveScan'
                         getScreentip='GetRibbonScreentip' />
+          <toggleButton id='BtnToggleVisualUnderlines'
+                        getLabel='GetRibbonLabel'
+                        size='normal'
+                        imageMso='FontUnderlineGallery'
+                        getPressed='GetVisualUnderlinesPressed'
+                        onAction='OnRibbonToggleVisualUnderlines'
+                        getScreentip='GetRibbonScreentip' />
           <menu id='MnuProofingOptions'
                 getLabel='GetRibbonLabel'
                 size='normal'
                 imageMso='ControlProperties'
                 getScreentip='GetRibbonScreentip'>
+            <checkBox id='ChkShowWavyUnderlines'
+                      getLabel='GetRibbonLabel'
+                      getPressed='GetVisualUnderlinesPressed'
+                      onAction='OnRibbonToggleVisualUnderlines'
+                      getScreentip='GetRibbonScreentip' />
             <checkBox id='ChkIgnorePersonalNames'
                       getLabel='GetRibbonLabel'
                       getPressed='GetIgnorePersonalNamesPressed'
@@ -2327,6 +2415,11 @@ namespace MyanmarSpellChecker.WordAddIn
                       onAction='OnRibbonToggleShowAllZwsp'
                       getScreentip='GetRibbonScreentip' />
             <menuSeparator id='SepCleanAllZwsp' />
+            <button id='BtnRibbonRemoveStuckWavy'
+                    getLabel='GetRibbonLabel'
+                    imageMso='ClearFormatting'
+                    onAction='OnRibbonRemoveStuckWavy'
+                    getScreentip='GetRibbonScreentip' />
             <button id='BtnRibbonCleanAllZwsp'
                     getLabel='GetRibbonLabel'
                     imageMso='ClearFormatting'
@@ -2497,9 +2590,12 @@ namespace MyanmarSpellChecker.WordAddIn
                 "ChkStyleOfficial" => UiLocalizer.Pick("Official / Literary", "ရုံးသုံး / စာပေဟန် (Official)"),
                 "BtnToggleFormalStyle" => UiLocalizer.Pick("Formal / Official Style", "စာပေ / ရုံးသုံး အရေးစကားစနစ်"),
                 "BtnToggleLiveScan" => UiLocalizer.Pick("Live Auto-Check", "အလိုအလျောက် စစ်ဆေးမှု (Live)"),
+                "BtnToggleVisualUnderlines" => UiLocalizer.Pick("Show Underlines", "မျဉ်းလှိုင်း ပြ/ဖျောက်"),
                 "MnuProofingOptions" => UiLocalizer.Pick("Options & ZWSP", "ရွေးချယ်ချက် နှင့် ZWSP"),
+                "ChkShowWavyUnderlines" => UiLocalizer.Pick("Show Wavy Underlines on Page (Session)", "စာမျက်နှာပေါ်၌ မျဉ်းလှိုင်းများ ပြသမည်"),
                 "ChkIgnorePersonalNames" => UiLocalizer.Pick("Ignore Personal Names (ဦး/ဒေါ်/ဒေါက်တာ...)", "လူပုဂ္ဂိုလ်အမည်များ ကျော်စစ်မည် (ဦး/ဒေါ်/ဒေါက်တာ...)"),
                 "ChkShowAllZwsp" => UiLocalizer.Pick("Show All Hidden ZWSP (Purple)", "မမြင်ရသော ZWSP အားလုံး ခရမ်းမျဉ်းပြမည်"),
+                "BtnRibbonRemoveStuckWavy" => UiLocalizer.Pick("✦ Remove All Stuck Wavy Underlines (1-Click)", "✦ စာတမ်းရှိ မျဉ်းလှိုင်းအနီ/အဝါအားလုံး အပြီးဖယ်ရှားမည်"),
                 "BtnRibbonCleanAllZwsp" => UiLocalizer.Pick("✦ Clean All Hidden ZWSP (1-Click)", "✦ မမြင်ရသော ZWSP အားလုံး ဖယ်ရှားမည်"),
                 "GrpDictionaryAndTools" => UiLocalizer.Pick("Dictionary & Workspace", "အဘိဓာန်နှင့် စစ်ဆေးရေးပြကွက် (Offline)"),
                 "BtnSearchDictionary" => UiLocalizer.Pick("Myanmar Dictionary", "သတ်ပုံကျမ်းနှင့် အဘိဓာန် ရှာရန်"),
@@ -2567,9 +2663,18 @@ namespace MyanmarSpellChecker.WordAddIn
                 "BtnToggleLiveScan" => UiLocalizer.Pick(
                     "Enable or pause real-time proofing while typing",
                     "စာရိုက်နေစဉ် အလိုအလျောက် စစ်ဆေးမှုကို ဖွင့်/ပိတ်ရန်"),
+                "BtnToggleVisualUnderlines" => UiLocalizer.Pick(
+                    "Show or hide wavy underlines on the page for this session while keeping Proofing cards active",
+                    "ညာဘက် စစ်ဆေးရေးကတ်များကို ဆက်ဖွင့်ထားလျက် စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများကို ဖွင့်/ပိတ်ရန်"),
                 "MnuProofingOptions" => UiLocalizer.Pick(
-                    "Configure personal-name skipping, Purple ZWSP visibility, and 1-click hidden ZWSP cleanup",
-                    "လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် ZWSP သန့်စင်မှု ရွေးချယ်ရန်"),
+                    "Configure wavy underline visibility, personal-name skipping, Purple ZWSP visibility, and 1-click cleaners",
+                    "မျဉ်းလှိုင်း ပြ/ဖျောက်မှု၊ လူအမည် ကျော်စစ်မှု၊ ZWSP ခရမ်းမျဉ်းပြသမှုနှင့် တစ်ချက်နှိပ် သန့်စင်မှု ရွေးချယ်ရန်"),
+                "ChkShowWavyUnderlines" => UiLocalizer.Pick(
+                    "Show or hide on-page wavy underlines for the current session (Proofing cards stay active; resets to Shown on restart)",
+                    "ယခုအကြိမ်အတွက် စာမျက်နှာပေါ်ရှိ မျဉ်းလှိုင်းများကို ပြ/ဖျောက်ရန် (စစ်ဆေးရေးကတ်များ ဆက်အလုပ်လုပ်သည်)"),
+                "BtnRibbonRemoveStuckWavy" => UiLocalizer.Pick(
+                    "Deep-remove all red/blue/amber/purple wavy underlines across Body, Tables, Headers/Footers & TextBoxes (preserves Single/Double heading underlines)",
+                    "စာတမ်းတစ်ခုလုံးရှိ မျဉ်းလှိုင်းအနီ/အဝါအားလုံးကို ခေါင်းစဉ်မျဉ်းဖြောင့်မပျက် တစ်ချက်နှိပ် အပြီးဖယ်ရှားရန် (Ctrl+Z ပြန်ဆုတ်နိုင်သည်)"),
                 "ChkIgnorePersonalNames" => UiLocalizer.Pick(
                     "Default ON: skips spelling/context warnings on titled personal names (ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း/စော/နော်...) while still catching broken Unicode lookalikes",
                     "ဖွင့်ထားပါက ဦး/ဒေါ်/ဒေါက်တာ/စိုင်း/နန်း စသည့် လူပုဂ္ဂိုလ်အမည်များကို ကျော်ပေးပြီး ပိတ်ထားပါက လူအမည်များကိုပါ စစ်ဆေးပေးပါမည်"),
@@ -2727,6 +2832,21 @@ namespace MyanmarSpellChecker.WordAddIn
         public void OnRibbonCleanAllZwsp(Office.IRibbonControl control)
         {
             AddInDiagnostics.SafeExecute("OnRibbonCleanAllZwsp", () => ExecuteToolkitStripAllZwsp(selectionOnly: false));
+        }
+
+        public bool GetVisualUnderlinesPressed(Office.IRibbonControl control)
+        {
+            return _underlineManager?.IsVisualUnderlineEnabled ?? _pendingVisualUnderlines;
+        }
+
+        public void OnRibbonToggleVisualUnderlines(Office.IRibbonControl control, bool pressed)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonToggleVisualUnderlines", () => SetWordVisualUnderlinesFromUi(pressed));
+        }
+
+        public void OnRibbonRemoveStuckWavy(Office.IRibbonControl control)
+        {
+            AddInDiagnostics.SafeExecute("OnRibbonRemoveStuckWavy", () => ExecuteToolkitRemoveAllWavyUnderlines(selectionOnly: false));
         }
 
         public void OnRibbonToggleLiveScan(Office.IRibbonControl control, bool pressed)

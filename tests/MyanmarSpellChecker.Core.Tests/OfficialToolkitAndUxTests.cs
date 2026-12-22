@@ -3763,7 +3763,7 @@ namespace MyanmarSpellChecker.Core.Tests
 
                 // Verify <checkBox> elements do NOT carry invalid CustomUI XSD attributes ('size' or 'imageMso')
                 var checkBoxes = xmlDoc.GetElementsByTagName("checkBox");
-                Assert.Equal(5, checkBoxes.Count);
+                Assert.Equal(6, checkBoxes.Count);
                 foreach (System.Xml.XmlElement cb in checkBoxes)
                 {
                     Assert.False(cb.HasAttribute("size"), $"{hostName} checkBox '{cb.GetAttribute("id")}' must not have invalid XSD attribute 'size'.");
@@ -4164,7 +4164,7 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.False(File.Exists(Path.Combine(repoRoot, "installer", "obfuscar.xml")));
             string propsRaw = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
             Assert.Contains("PowerPoint", propsRaw, StringComparison.Ordinal);
-            Assert.Contains("1.0.93.0", propsRaw, StringComparison.Ordinal);
+            Assert.Contains("1.0.94.0", propsRaw, StringComparison.Ordinal);
 
             string ciYml = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
             string releaseYml = Path.Combine(repoRoot, ".github", "workflows", "release.yml");
@@ -4721,12 +4721,12 @@ namespace MyanmarSpellChecker.Core.Tests
             string dbPath = TestPaths.EncryptedDbPath;
 
             // 1. Version comparison & privacy-by-default preference gate
-            Assert.Equal("1.0.93.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.93.0"));
-            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.93", "1.0.92.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.93.0"));
-            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.92.0", "1.0.93.0"));
-            Assert.Equal("v1.0.93", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.93.0"));
+            Assert.Equal("1.0.94.0", MyanmarSpellChecker.Core.Updates.PluginUpdateService.GetCurrentInstalledVersion());
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.95.0", "1.0.94.0"));
+            Assert.True(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("v1.0.94", "1.0.93.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.94.0", "1.0.94.0"));
+            Assert.False(MyanmarSpellChecker.Core.Updates.PluginUpdateService.IsNewerVersion("1.0.93.0", "1.0.94.0"));
+            Assert.Equal("v1.0.94", MyanmarSpellChecker.Core.Updates.PluginUpdateService.FormatShortDisplayVersion("1.0.94.0"));
 
             // 2. RSA-2048 Manifest Signing + Tamper Rejection + JSON Roundtrip
             var (privXml, pubXml) = LicenseService.GenerateRsaKeyPair();
@@ -5288,6 +5288,78 @@ namespace MyanmarSpellChecker.Core.Tests
             Assert.Empty(formalEngine.CheckText("လူမိုက်ဟုကဲ့ရဲ့သည်။", cacheParagraph: false));
             Assert.Empty(formalEngine.CheckText("သတ်မှတ်ချိန်အမီ ပြီးစီးစေရန် ဆောင်ရွက်မည်။", cacheParagraph: false));
             Assert.Empty(formalEngine.CheckText("ဂတိငါးပါး နှင့် သံသရာ။", cacheParagraph: false));
+        }
+
+        [Fact]
+        public void V94_SaveAsDialogSafeUnderlineStripperAutoHealShowHideAndOneClickDeepCleaner_Gate()
+        {
+            string repoRoot = TestPaths.RepoRoot;
+            string dbPath = TestPaths.EncryptedDbPath;
+            var repo = new EncryptedDictionaryRepository(dbPath);
+            var trie = repo.LoadIntoTrie("MM-GOV-THATPON-SQLCIPHER-2026!");
+            var formalEngine = new MyanmarProofingEngine(trie, ProofingStyleMode.FormalOfficial);
+
+            // 1. Verify exact screenshot paragraphs: clean mixed English/Myanmar spans ('ကြိုတင်မှာဝယ်မှု(Presales)တွင်', 'B2C စနစ်ဖြင့်လည်းကောင်း၊') have 0 false positives
+            string p1 = "ငွေအကြေပေးချေမှုဖြင့် ကျပ် ၁,၂၈၁.၆၀ သန်း၊ ကြိုတင်မှာဝယ်မှု(Presales)တွင် ကုန်ပစ္စည်း၏ မူလအသားတင် တန်ဖိုး ကျပ် ၉၆,၅၆၂.၁၇ သန်း မှာယူခဲ့ပြီး ကြိုတင်ငွေအဖြစ် မူလအသားတင် တန်ဖိုး၏ ၁၀% နှင့် အထက်ပေးချေမှုမှာ ကျပ် ၂၁,၈၄၇.၀၂ သန်း ဖြစ်ကြောင်း၊ ပြပွဲပထမနေ့မှ ယနေ့အထိ စုစုပေါင်းငွေ အကြေပေးချေမှု ကျပ် ၃၇,၃၄၇.၂၉ သန်းနှင့် ကြိုတင်မှာဝယ်မှု(Presales) တွင် ကုန်ပစ္စည်းမူလ အသားတင်တန်ဖိုး ကျပ် ၆၂၈,၇၃၄.၃၄ သန်း ဖြစ်သဖြင့် စုစုပေါင်း ရောင်းချရမှု တန်ဖိုးမှာ ကျပ် ၆၆၆,၀၈၁.၆၃ သန်း ဖြစ်ကြောင်းသိရှိရပါသည်။";
+            Assert.Empty(formalEngine.CheckText(p1, cacheParagraph: false));
+
+            var p2Issues = formalEngine.CheckText("၁၉-၁၂-၂၀၂၆ ရက်တွင် ကြေငြာခဲ့သဖြင့် B2C စနစ်ဖြင့်လည်းကောင်း၊ B2B စနစ်ဖြင့်လည်းကောင်း ဆောင်ရွက်သည်။", cacheParagraph: false);
+            Assert.Single(p2Issues);
+            Assert.Equal("ကြေငြာ", p2Issues[0].OriginalText);
+            Assert.Equal("ကြေညာ", p2Issues[0].Suggestions[0].Replacement);
+
+            // 2. Verify Word Save-As dialog-safe stripping, auto-healing on DocumentOpen/Scan, collapsed-caret batch guard & 1-Click Deep Cleaner
+            string safeUnderlineSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\SafeUnderlineManager.cs"));
+            string wordToolkitSvcSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\WordDocumentToolkitService.cs"));
+            string wordScannerSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\Interop\StaDocumentScanner.cs"));
+            string wordAddInSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs"));
+            string wordToolkitUiSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\UI\ProofingTaskPaneControl.ToolkitTab.cs"));
+            string wordProofingUiSrc = File.ReadAllText(Path.Combine(repoRoot, @"src\MyanmarSpellChecker.WordAddIn\UI\ProofingTaskPaneControl.ProofingTab.cs"));
+
+            Assert.Contains("public bool IsVisualUnderlineEnabled { get; set; } = true;", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("IsWordModalDialogOpen", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("TemporarilyStripForSaveOrPrint(Word.Document doc, bool isModalOrBackstageFlow)", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("NotifyUserReturnedToDocument", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("HealPreExistingBakedWavyUnderlinesOnce", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("DeepRemoveWavyUnderlinesInScope", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("HideVisualUnderlinesKeepIssues", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ShowVisualUnderlinesForCachedIssues", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ScrubAllWavyUnderlinesAcrossAllStories", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("ClearCollapsedCaretInheritedWavyUnderline(doc);", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("wdUnderlineSingle", safeUnderlineSrc, StringComparison.Ordinal);
+            Assert.Contains("wdUnderlineDouble", safeUnderlineSrc, StringComparison.Ordinal);
+
+            Assert.Contains("CleanAllWavyUnderlinesInDocument", wordToolkitSvcSrc, StringComparison.Ordinal);
+            Assert.Contains("HealPreExistingBakedWavyUnderlinesOnce", wordScannerSrc, StringComparison.Ordinal);
+            Assert.Contains("isModalOrBackstageFlow: isSaveAsDialogFlow", wordAddInSrc, StringComparison.Ordinal);
+            Assert.Contains("2A. Wavy Underlines — Show / Hide & 1-Click Cleaner", wordToolkitUiSrc, StringComparison.Ordinal);
+            Assert.Contains("RequestRemoveAllWavyUnderlines", wordToolkitUiSrc, StringComparison.Ordinal);
+            Assert.Contains("BuildUnderlinesHiddenBannerCard", wordProofingUiSrc, StringComparison.Ordinal);
+
+            // 3. Verify Ribbon CustomUI XML validity & session-safe Show/Hide Underlines sync across Word, Excel, and PowerPoint
+            foreach (string relPath in new[]
+            {
+                @"src\MyanmarSpellChecker.WordAddIn\ThisAddIn.cs",
+                @"src\MyanmarSpellChecker.ExcelAddIn\ExcelThisAddIn.cs",
+                @"src\MyanmarSpellChecker.PowerPointAddIn\PowerPointThisAddIn.cs"
+            })
+            {
+                string src = File.ReadAllText(Path.Combine(repoRoot, relPath));
+                int xmlStart = src.IndexOf("<customUI ", StringComparison.Ordinal);
+                int xmlEnd = src.IndexOf("</customUI>", StringComparison.Ordinal);
+                string rawXml = src.Substring(xmlStart, (xmlEnd + "</customUI>".Length) - xmlStart);
+
+                var xmlDoc = new System.Xml.XmlDocument();
+                xmlDoc.LoadXml(rawXml);
+
+                Assert.Contains("id='BtnToggleVisualUnderlines'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("id='ChkShowWavyUnderlines'", rawXml, StringComparison.Ordinal);
+                Assert.Contains("OnRibbonToggleVisualUnderlines", src, StringComparison.Ordinal);
+                Assert.Contains("SetVisualUnderlineState", src, StringComparison.Ordinal);
+            }
+
+            Assert.Contains("id='BtnRibbonRemoveStuckWavy'", wordAddInSrc, StringComparison.Ordinal);
+            Assert.Contains("OnRibbonRemoveStuckWavy", wordAddInSrc, StringComparison.Ordinal);
         }
     }
 }

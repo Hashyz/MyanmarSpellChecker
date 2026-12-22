@@ -215,6 +215,7 @@ namespace MyanmarSpellChecker.WordAddIn.UI
         private bool _suppressSearchTextChanged;
         private bool _showingSavedBookmarksView;
         private ProofingStyleMode _currentStyleMode = ProofingStyleMode.GeneralStandard;
+        private bool _isVisualUnderlineEnabled = true;
         private EcoModePreference _lastEcoPref = EcoModePreference.Auto;
         private bool _lastEcoActive;
         private bool _isEngineWarmingUp;
@@ -273,7 +274,27 @@ namespace MyanmarSpellChecker.WordAddIn.UI
         public event Action<bool>? RequestFormatPunctuation;
         public event Action<bool>? RequestStripAllZwsp;
         public event Action<bool>? RequestInsertSmartWordWrapZwsp;
+        public event Action<bool>? RequestToggleVisualUnderlines;
+        public event Action<bool>? RequestRemoveAllWavyUnderlines;
         public event Action<OfficialTemplateKind, DateTime>? RequestInsertOfficialTemplate;
+
+        public bool IsVisualUnderlineEnabled => _isVisualUnderlineEnabled;
+
+        public void SetVisualUnderlineState(bool enabled)
+        {
+            if (_isVisualUnderlineEnabled == enabled)
+                return;
+
+            _isVisualUnderlineEnabled = enabled;
+            if (_activeTab == TaskPaneWorkspaceTab.Proofing)
+            {
+                RefreshProofingCardsFull();
+            }
+            else if (_activeTab == TaskPaneWorkspaceTab.Toolkit)
+            {
+                RenderToolkitWorkspaceView();
+            }
+        }
         public event Func<DocumentQualityReport>? RequestRefreshQualityReport;
         public event Action? RequestExportAuditCertificate;
         public event Func<OfficialStructureAuditResult>? RequestValidateOfficialLetter;
